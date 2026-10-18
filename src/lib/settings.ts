@@ -1,6 +1,6 @@
 import { db } from "@/lib/db";
 
-import { unstable_cache, revalidateTag } from "next/cache";
+import { unstable_cache, revalidateTag, revalidatePath } from "next/cache";
 
 const getCachedSetting = unstable_cache(
   async () => {
@@ -32,7 +32,10 @@ export async function setInternationalOrdersEnabled(enabled: boolean): Promise<v
       value: enabled ? "true" : "false",
     },
   });
-  revalidateTag("settings", "default");
+  try {
+    revalidateTag("settings", "default");
+    revalidatePath("/admin/settings/delivery");
+  } catch {}
 }
 
 const getCachedExchangeRate = unstable_cache(
@@ -66,5 +69,9 @@ export async function setEurExchangeRate(rate: number): Promise<void> {
       value: rate.toString(),
     },
   });
-  revalidateTag("settings", "default");
+  try {
+    revalidateTag("settings", "default");
+    revalidatePath("/admin/products");
+    revalidatePath("/admin/settings/delivery");
+  } catch {}
 }

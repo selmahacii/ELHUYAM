@@ -24,7 +24,6 @@ export async function GET(req: NextRequest) {
 
     const country = searchParams.get("country");
     const weightRaw = searchParams.get("weight");
-    const targetCurrency = searchParams.get("targetCurrency") || "EUR";
     const exchangeRateRaw = searchParams.get("exchangeRate");
 
     if (!country) {
@@ -39,19 +38,16 @@ export async function GET(req: NextRequest) {
       return errorResponse("Le poids du colis doit être un nombre supérieur à 0 kg.", 400);
     }
 
-    let exchangeRate = exchangeRateRaw ? parseFloat(exchangeRateRaw) : undefined;
-    if (!exchangeRate || isNaN(exchangeRate)) {
-      if (targetCurrency.toUpperCase() === "EUR") {
-        exchangeRate = await getEurExchangeRate();
-      } else if (targetCurrency.toUpperCase() === "DZD") {
-        exchangeRate = 1;
-      }
-    }
+    // Le taux de change provient directement du paramétrage admin en base de données
+    const exchangeRate = exchangeRateRaw && !isNaN(parseFloat(exchangeRateRaw))
+      ? parseFloat(exchangeRateRaw)
+      : await getEurExchangeRate();
 
+    // Devise internationale unique : EUR (€)
     const result = calculateInternationalShipping({
       country,
       weight,
-      targetCurrency,
+      targetCurrency: "EUR",
       exchangeRate,
     });
 
@@ -63,12 +59,12 @@ export async function GET(req: NextRequest) {
 
 /**
  * POST /api/shipping/calculate
- * Body: { country: string, weight: number, targetCurrency?: string, exchangeRate?: number }
+ * Body: { country: string, weight: number, exchangeRate?: number }
  */
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const { country, weight: weightRaw, targetCurrency = "EUR", exchangeRate: exchangeRateRaw } = body;
+    const { country, weight: weightRaw, exchangeRate: exchangeRateRaw } = body;
 
     if (!country || typeof country !== "string") {
       return errorResponse("Le champ 'country' est obligatoire.", 400);
@@ -79,19 +75,16 @@ export async function POST(req: NextRequest) {
       return errorResponse("Le champ 'weight' doit être un nombre supérieur à 0 kg.", 400);
     }
 
-    let exchangeRate = typeof exchangeRateRaw === "number" ? exchangeRateRaw : (exchangeRateRaw ? parseFloat(exchangeRateRaw) : undefined);
-    if (!exchangeRate || isNaN(exchangeRate)) {
-      if (targetCurrency.toUpperCase() === "EUR") {
-        exchangeRate = await getEurExchangeRate();
-      } else if (targetCurrency.toUpperCase() === "DZD") {
-        exchangeRate = 1;
-      }
-    }
+    // Le taux de change provient directement du paramétrage admin en base de données
+    const exchangeRate = typeof exchangeRateRaw === "number" && exchangeRateRaw > 0
+      ? exchangeRateRaw
+      : await getEurExchangeRate();
 
+    // Devise internationale unique : EUR (€)
     const result = calculateInternationalShipping({
       country,
       weight,
-      targetCurrency,
+      targetCurrency: "EUR",
       exchangeRate,
     });
 
