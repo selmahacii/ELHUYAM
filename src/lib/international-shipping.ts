@@ -1,12 +1,41 @@
 /**
  * International Shipping Module for EL HUYAAM
- * Based on the official EMS Champion Post Algeria 2026 International Tariff Grid.
+ * Based on the official EMS Champion Post Algeria (Grille 2026 TTC).
  */
 
-export interface CountryZoneInfo {
-  name: string;
-  code: string;
-  zone: 1 | 2 | 3 | 4 | 5 | 6 | 7;
+export type EmsZoneNumber = 1 | 2 | 3 | 4 | 5 | 6 | 7;
+export type EmsZoneName = "ZONE_1" | "ZONE_2" | "ZONE_3" | "ZONE_4" | "ZONE_5" | "ZONE_6" | "ZONE_7";
+
+export interface CalculateShippingParams {
+  /** Pays de destination (ex: France, Canada, UAE, etc.) */
+  country: string;
+  /** Poids réel du colis en KG */
+  weight: number;
+  /** Devise souhaitée (ex: EUR, USD, GBP, DZD) - par défaut "EUR" */
+  targetCurrency?: string;
+  /** Taux de change (ex: 1 EUR = 270 DZD). Si omis, 270 par défaut pour EUR */
+  exchangeRate?: number;
+}
+
+export interface CalculateShippingResult {
+  /** Pays de destination sélectionné */
+  country: string;
+  /** Zone EMS attribuée (1 à 7) */
+  zone: EmsZoneNumber;
+  /** Nom formaté de la zone (ZONE_1 à ZONE_7) */
+  zoneName: EmsZoneName;
+  /** Poids brut saisi en KG */
+  rawWeight: number;
+  /** Poids facturé selon le palier EMS en KG (0.25, 0.5, puis 1 à 43) */
+  billedWeight: number;
+  /** Prix exact de la livraison en DZD TTC */
+  priceDZD: number;
+  /** Devise cible */
+  targetCurrency: string;
+  /** Taux de change appliqué (1 Devise = X DZD) */
+  exchangeRate: number;
+  /** Montant final converti arrondi à 2 décimales */
+  finalPrice: number;
 }
 
 export interface EmisRateRow {
@@ -22,28 +51,161 @@ export interface EmisRateRow {
   };
 }
 
-// ─── Default Exchange Rates ──────────────────────────────────────────────────
-// Official Bank of Algeria rate: ~145 DZD/EUR
-// Parallel / Market rate: ~240 DZD/EUR
-export const DEFAULT_EUR_EXCHANGE_RATE = 145.0; // 1 EUR = 145 DZD
+// ─── Taux de change par défaut ────────────────────────────────────────────────
+// Taux Square standard par défaut : 1 EUR = 270 DZD
+export const DEFAULT_EUR_EXCHANGE_RATE = 270.0;
 
-// ─── Country to Zone Mapping (EMS 2026 Official Grid) ────────────────────────
-export const EMS_COUNTRY_ZONES: Record<string, 1 | 2 | 3 | 4 | 5 | 6 | 7> = {
-  // ── Zone 1 ───────────────────────────────────────────
+// ─── Paliers de poids EMS (2026) ─────────────────────────────────────────────
+export const EMS_WEIGHT_BRACKETS: number[] = [
+  0.25, 0.5, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10,
+  11, 12, 13, 14, 15, 16, 17, 18, 19, 20,
+  21, 22, 23, 24, 25, 26, 27, 28, 29, 30,
+  31, 32, 33, 34, 35, 36, 37, 38, 39, 40,
+  41, 42, 43
+];
+
+// ─── Grille Tarifaire Complète EMS 2026 (en DZD TTC) ──────────────────────────
+// Format : "POIDS_KG": [ZONE_1, ZONE_2, ZONE_3, ZONE_4, ZONE_5, ZONE_6, ZONE_7]
+export const EMS_TARIFF_GRID_2026: Record<string, [number, number, number, number, number, number, number]> = {
+  "0.25": [4242.00, 4545.00, 5050.00, 5555.00, 6060.00, 6262.00, 7070.00],
+  "0.5":  [5050.00, 5757.00, 6262.00, 6767.00, 7373.00, 7575.00, 8383.00],
+  "1":    [5454.00, 6262.00, 6666.00, 7171.00, 7777.00, 8080.00, 8989.00],
+  "2":    [5757.00, 6565.00, 7070.00, 7575.00, 8181.00, 8686.00, 9797.00],
+  "3":    [6464.00, 7272.00, 7676.00, 8282.00, 8787.00, 9696.00, 11211.00],
+  "4":    [7070.00, 7878.00, 8282.00, 8888.00, 9393.00, 10504.00, 12221.00],
+  "5":    [7878.00, 8888.00, 9292.00, 9999.00, 10706.00, 11514.00, 13332.00],
+  "6":    [8484.00, 9494.00, 9999.00, 10605.00, 11413.00, 12625.00, 14443.00],
+  "7":    [9191.00, 10201.00, 10605.00, 11312.00, 12019.00, 13736.00, 15554.00],
+  "8":    [9797.00, 10807.00, 11312.00, 11918.00, 12726.00, 14847.00, 16665.00],
+  "9":    [10504.00, 11514.00, 11918.00, 12625.00, 13938.00, 15958.00, 17776.00],
+  "10":   [11514.00, 12524.00, 13130.00, 13736.00, 14746.00, 17069.00, 18887.00],
+  "11":   [12221.00, 13130.00, 14039.00, 14645.00, 16059.00, 18180.00, 19998.00],
+  "12":   [12827.00, 13837.00, 14948.00, 15554.00, 16968.00, 19291.00, 21109.00],
+  "13":   [13534.00, 14544.00, 15857.00, 16362.00, 17877.00, 20402.00, 22220.00],
+  "14":   [14140.00, 15150.00, 16766.00, 17271.00, 18685.00, 21513.00, 23331.00],
+  "15":   [14847.00, 16059.00, 17877.00, 18382.00, 20301.00, 22624.00, 24442.00],
+  "16":   [15554.00, 16766.00, 18685.00, 19291.00, 21210.00, 23735.00, 25553.00],
+  "17":   [16160.00, 17372.00, 19594.00, 20200.00, 22018.00, 24846.00, 26664.00],
+  "18":   [16867.00, 18079.00, 20503.00, 21109.00, 22927.00, 25957.00, 27775.00],
+  "19":   [17473.00, 18685.00, 21412.00, 21917.00, 23836.00, 27068.00, 28886.00],
+  "20":   [18483.00, 19594.00, 22523.00, 22624.00, 25957.00, 28280.00, 30098.00],
+  "21":   [19190.00, 20200.00, 23432.00, 23533.00, 27068.00, 29593.00, 31411.00],
+  "22":   [19796.00, 20907.00, 24240.00, 24442.00, 28179.00, 30906.00, 32724.00],
+  "23":   [20503.00, 21513.00, 25149.00, 25250.00, 29290.00, 32320.00, 34037.00],
+  "24":   [21210.00, 22220.00, 26058.00, 26159.00, 30401.00, 33633.00, 35350.00],
+  "25":   [21816.00, 23028.00, 27068.00, 27977.00, 31512.00, 35047.00, 36764.00],
+  "26":   [22523.00, 23634.00, 27977.00, 29088.00, 34340.00, 36360.00, 38077.00],
+  "27":   [23129.00, 24341.00, 28886.00, 30199.00, 35451.00, 37673.00, 39491.00],
+  "28":   [23836.00, 25048.00, 29795.00, 31310.00, 36562.00, 38986.00, 40804.00],
+  "29":   [24543.00, 25654.00, 30704.00, 32421.00, 37673.00, 40299.00, 42117.00],
+  "30":   [25553.00, 26765.00, 32017.00, 34138.00, 39491.00, 42218.00, 44137.00],
+  "31":   [26159.00, 27573.00, 32926.00, 35249.00, 40703.00, 43430.00, 45450.00],
+  "32":   [26866.00, 28381.00, 33734.00, 36360.00, 41915.00, 44642.00, 46763.00],
+  "33":   [27472.00, 29088.00, 34643.00, 37471.00, 43127.00, 45854.00, 48076.00],
+  "34":   [28179.00, 29896.00, 35552.00, 38582.00, 44339.00, 47066.00, 49490.00],
+  "35":   [28886.00, 30704.00, 36461.00, 39693.00, 45551.00, 48379.00, 50803.00],
+  "36":   [29492.00, 31411.00, 37370.00, 40804.00, 46763.00, 49591.00, 52116.00],
+  "37":   [30199.00, 32219.00, 38178.00, 41915.00, 47975.00, 50803.00, 53429.00],
+  "38":   [30805.00, 33027.00, 39087.00, 43026.00, 49187.00, 52015.00, 54742.00],
+  "39":   [31512.00, 33734.00, 39996.00, 44137.00, 50399.00, 53227.00, 56156.00],
+  "40":   [32219.00, 34542.00, 40905.00, 45248.00, 51712.00, 54439.00, 57469.00],
+  "41":   [32825.00, 35350.00, 41814.00, 46359.00, 52924.00, 55651.00, 58782.00],
+  "42":   [33532.00, 36158.00, 42622.00, 47470.00, 54136.00, 56863.00, 60095.00],
+  "43":   [34239.00, 36966.00, 43430.00, 48581.00, 55348.00, 58075.00, 61408.00]
+};
+
+// ─── Format Array pour compatibilité antérieure ───────────────────────────────
+export const EMS_INTERNATIONAL_RATES: EmisRateRow[] = EMS_WEIGHT_BRACKETS.map((w) => {
+  const row = EMS_TARIFF_GRID_2026[String(w)];
+  return {
+    weightKg: w,
+    ratesDzd: {
+      zone1: row[0],
+      zone2: row[1],
+      zone3: row[2],
+      zone4: row[3],
+      zone5: row[4],
+      zone6: row[5],
+      zone7: row[6],
+    },
+  };
+});
+
+// ─── Liste structurée des Pays par Zone (1 à 7) ───────────────────────────────
+export const EMS_ZONES_COUNTRIES_MAP: Record<EmsZoneName, string[]> = {
+  ZONE_1: ["Mauritanie", "Tunisie"],
+  ZONE_2: ["Allemagne", "Belgique", "Egypte", "Espagne", "France", "Palestine", "Maroc", "Syrie"],
+  ZONE_3: ["Italie", "Luxemburg", "Pay Bas", "Portugal", "Angleterre", "Suisse", "Turquie"],
+  ZONE_4: [
+    "Arabie Saoudite", "Autriche", "Bahrain", "Bielarussie", "Bulgarie", "Canada",
+    "Croatie", "Czech Republic", "Danemark", "Emirats Arabes", "Andore", "Finland",
+    "Grece", "Irland", "Irland du nord", "Jordanie", "Koweit", "Liban", "Mali",
+    "Malte", "Niger", "Norverge", "Oman", "Pologne", "Qatar", "Roumanie", "Suede", "Ecosse"
+  ],
+  ZONE_5: [
+    "Chine", "Afghanistan", "Albanie", "Armenie", "Azerbaidjan", "Bosnie", "Chypre",
+    "Coree du Sud", "Djibouti", "Estonie", "Georgie", "Gibal Tarek (Gibraltar)",
+    "Hong Kong", "Hongrie", "Iraq", "Island", "Jersey", "Pays de galle", "Kosovo",
+    "USA", "Kazakhstan", "Kyrgyzstan", "Littonie (Lettonie)", "Lituanie", "Lybie",
+    "Macedonie", "Moldavie", "Montenegro", "Nigeria", "Russie", "Serbie", "Slovaquie",
+    "Slovenie", "Soudan", "Sud Sudan", "Ukraine", "Yemen"
+  ],
+  ZONE_6: [
+    "Afrique du Sud", "Argetine (Argentine)", "Brezil (Brésil)", "Burkina Faso",
+    "Cameroun", "Cote D'ivoire", "Cuba", "Ghana", "Guinee Bissau", "Guinee equatorial",
+    "Inde", "Indonesie", "Japon", "Kenya", "Malisie (Malaisie)", "Mexique",
+    "Senegal", "Singapour", "Venezuela", "Guinee conakry", "Brunei", "Daressalem"
+  ],
+  ZONE_7: [
+    "Angola", "Australie", "Bahamas", "Bangladesh", "Barbados", "Benin", "Bolivia",
+    "Botswana", "Burundi", "Cambodie", "Canaries", "Cap vert", "Cayman islands",
+    "Centre Afrique", "Chili", "Colombie", "Comores", "Congo Demo", "Congo Rep",
+    "Costa Rica", "Dominicaine", "Equateur", "Erytherie", "Ethiopie", "Fiji",
+    "Gabon", "Gambie", "Grenade", "Guadeloupe", "Guatemala", "Guyane Francaise",
+    "Haiti", "Honduras", "Iran", "Jamaique", "Lesoto", "Liberia", "Macao",
+    "Madagascar", "Malawi", "Maldive", "Martinique", "Ile Maurice", "Mongolie",
+    "Mozambique", "Namibie", "Nepal", "Nicaragua", "Nouvelle Calidonie",
+    "Nouvelle Zelande", "Ouganda", "Ozbekistan", "Saint-martin", "Pakistan",
+    "Panama", "Paraguay", "Perou", "Philippine", "Porto Rico", "Rwanda",
+    "Salvador", "Seychelle", "Sierra Leone", "Somalie", "Sirilanka", "Suriname",
+    "Swaziland", "Tahiti", "Taiwan", "Tajikistan", "Tanzanie", "Tchad",
+    "Thailande", "Togo", "Turkmanistan", "Uruguay", "Uzbekistan", "Vietnam",
+    "Zambie", "Zimbabwe"
+  ],
+};
+
+// ─── Normalisation des noms de pays (insensible à la casse et aux accents) ─────
+export function normalizeCountryName(name?: string | null): string {
+  if (!name) return "";
+  return name
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "") // Enlève les accents
+    .replace(/[^a-z0-9]/g, " ")     // Remplace la ponctuation par des espaces
+    .replace(/\s+/g, " ")          // Réduit les espaces multiples
+    .trim();
+}
+
+// ─── Mapping exhaustif Pays -> Zone ───────────────────────────────────────────
+export const EMS_COUNTRY_ZONES: Record<string, EmsZoneNumber> = {
+  // ── ZONE 1 ───────────────────────────────────────────
   "mauritanie": 1,
   "mauritania": 1,
   "tunisie": 1,
   "tunisia": 1,
 
-  // ── Zone 2 ───────────────────────────────────────────
+  // ── ZONE 2 ───────────────────────────────────────────
   "allemagne": 2,
   "germany": 2,
+  "deutschland": 2,
   "belgique": 2,
   "belgium": 2,
   "egypte": 2,
+  "égypte": 2,
   "egypt": 2,
   "espagne": 2,
   "spain": 2,
+  "españa": 2,
   "france": 2,
   "palestine": 2,
   "maroc": 2,
@@ -51,69 +213,81 @@ export const EMS_COUNTRY_ZONES: Record<string, 1 | 2 | 3 | 4 | 5 | 6 | 7> = {
   "syrie": 2,
   "syria": 2,
 
-  // ── Zone 3 ───────────────────────────────────────────
+  // ── ZONE 3 ───────────────────────────────────────────
   "italie": 3,
   "italy": 3,
+  "italia": 3,
+  "luxemburg": 3,
   "luxembourg": 3,
-  "pays-bas": 3,
+  "pay bas": 3,
   "pays bas": 3,
+  "pays-bas": 3,
   "netherlands": 3,
   "holland": 3,
   "portugal": 3,
   "angleterre": 3,
+  "england": 3,
   "royaume-uni": 3,
+  "royaume uni": 3,
   "united kingdom": 3,
   "uk": 3,
+  "great britain": 3,
   "suisse": 3,
   "switzerland": 3,
+  "schweiz": 3,
   "turquie": 3,
   "turkey": 3,
+  "türkiye": 3,
 
-  // ── Zone 4 ───────────────────────────────────────────
+  // ── ZONE 4 ───────────────────────────────────────────
   "arabie saoudite": 4,
   "saudi arabia": 4,
+  "ksa": 4,
   "autriche": 4,
   "austria": 4,
-  "bahreïn": 4,
-  "bahrein": 4,
   "bahrain": 4,
-  "biélorussie": 4,
+  "bahrein": 4,
+  "bahreïn": 4,
   "bielarussie": 4,
+  "biélorussie": 4,
   "belarus": 4,
   "bulgarie": 4,
   "bulgaria": 4,
   "canada": 4,
   "croatie": 4,
   "croatia": 4,
-  "tchéquie": 4,
   "czech republic": 4,
+  "tchéquie": 4,
+  "tchequie": 4,
   "republique tcheque": 4,
   "danemark": 4,
   "denmark": 4,
-  "émirats arabes unis": 4,
   "emirats arabes": 4,
   "emirats arabes unis": 4,
+  "émirats arabes unis": 4,
   "united arab emirates": 4,
   "uae": 4,
-  "dubaï": 4,
   "dubai": 4,
-  "andorre": 4,
+  "dubaï": 4,
+  "abu dhabi": 4,
   "andore": 4,
+  "andorre": 4,
   "andorra": 4,
-  "finlande": 4,
   "finland": 4,
-  "grèce": 4,
+  "finlande": 4,
   "grece": 4,
+  "grèce": 4,
   "greece": 4,
+  "irland": 4,
   "irlande": 4,
   "ireland": 4,
-  "irlande du nord": 4,
   "irland du nord": 4,
+  "irlande du nord": 4,
   "northern ireland": 4,
   "jordanie": 4,
   "jordan": 4,
-  "koweït": 4,
   "koweit": 4,
+  "koweït": 4,
   "kuwait": 4,
   "liban": 4,
   "lebanon": 4,
@@ -121,8 +295,9 @@ export const EMS_COUNTRY_ZONES: Record<string, 1 | 2 | 3 | 4 | 5 | 6 | 7> = {
   "malte": 4,
   "malta": 4,
   "niger": 4,
-  "norvège": 4,
+  "norverge": 4,
   "norvege": 4,
+  "norvège": 4,
   "norway": 4,
   "oman": 4,
   "pologne": 4,
@@ -130,75 +305,80 @@ export const EMS_COUNTRY_ZONES: Record<string, 1 | 2 | 3 | 4 | 5 | 6 | 7> = {
   "qatar": 4,
   "roumanie": 4,
   "romania": 4,
-  "suède": 4,
   "suede": 4,
+  "suède": 4,
   "sweden": 4,
-  "écosse": 4,
   "ecosse": 4,
+  "écosse": 4,
   "scotland": 4,
 
-  // ── Zone 5 ───────────────────────────────────────────
-  "états-unis": 5,
-  "etats-unis": 5,
-  "etats unis": 5,
-  "usa": 5,
-  "united states": 5,
-  "kazakhstan": 5,
-  "kirghizistan": 5,
-  "kyrghystan": 5,
-  "kyrgyzstan": 5,
+  // ── ZONE 5 ───────────────────────────────────────────
+  "chine": 5,
+  "china": 5,
+  "afghanistan": 5,
   "albanie": 5,
   "albania": 5,
-  "afghanistan": 5,
-  "arménie": 5,
   "armenie": 5,
+  "arménie": 5,
   "armenia": 5,
-  "azerbaïdjan": 5,
   "azerbaidjan": 5,
+  "azerbaïdjan": 5,
   "azerbaijan": 5,
-  "bosnie-herzégovine": 5,
   "bosnie": 5,
+  "bosnie-herzégovine": 5,
+  "bosnie herzegovine": 5,
   "bosnia": 5,
   "chypre": 5,
   "cyprus": 5,
-  "corée du sud": 5,
   "coree du sud": 5,
+  "corée du sud": 5,
   "south korea": 5,
   "djibouti": 5,
   "estonie": 5,
   "estonia": 5,
-  "géorgie": 5,
   "georgie": 5,
+  "géorgie": 5,
   "georgia": 5,
-  "gibraltar": 5,
   "gibal tarek": 5,
+  "gibraltar": 5,
   "hong kong": 5,
   "hongrie": 5,
   "hungary": 5,
-  "irak": 5,
   "iraq": 5,
-  "islande": 5,
+  "irak": 5,
   "island": 5,
+  "islande": 5,
   "iceland": 5,
   "jersey": 5,
-  "pays de galles": 5,
   "pays de galle": 5,
+  "pays de galles": 5,
   "wales": 5,
   "kosovo": 5,
+  "usa": 5,
+  "états-unis": 5,
+  "etats-unis": 5,
+  "etats unis": 5,
+  "united states": 5,
+  "united states of america": 5,
+  "kazakhstan": 5,
+  "kyrgyzstan": 5,
+  "kirghizistan": 5,
+  "littonie": 5,
   "lettonie": 5,
   "latvia": 5,
   "lituanie": 5,
   "lithuania": 5,
-  "libye": 5,
   "lybie": 5,
+  "libye": 5,
   "libya": 5,
-  "macédoine du nord": 5,
   "macedonie": 5,
+  "macédoine": 5,
+  "macédoine du nord": 5,
   "north macedonia": 5,
   "moldavie": 5,
   "moldova": 5,
-  "monténégro": 5,
   "montenegro": 5,
+  "monténégro": 5,
   "nigeria": 5,
   "russie": 5,
   "russia": 5,
@@ -206,91 +386,98 @@ export const EMS_COUNTRY_ZONES: Record<string, 1 | 2 | 3 | 4 | 5 | 6 | 7> = {
   "serbia": 5,
   "slovaquie": 5,
   "slovakia": 5,
-  "slovénie": 5,
   "slovenie": 5,
+  "slovénie": 5,
   "slovenia": 5,
   "soudan": 5,
   "sudan": 5,
-  "soudan du sud": 5,
   "sud sudan": 5,
+  "soudan du sud": 5,
   "south sudan": 5,
   "ukraine": 5,
-  "yémen": 5,
   "yemen": 5,
+  "yémen": 5,
 
-  // ── Zone 6 ───────────────────────────────────────────
+  // ── ZONE 6 ───────────────────────────────────────────
   "afrique du sud": 6,
   "south africa": 6,
+  "argetine": 6,
   "argentine": 6,
   "argentina": 6,
-  "brésil": 6,
+  "brezil": 6,
   "bresil": 6,
+  "brésil": 6,
   "brazil": 6,
   "burkina faso": 6,
   "cameroun": 6,
   "cameroon": 6,
-  "côte d'ivoire": 6,
   "cote d'ivoire": 6,
+  "côte d'ivoire": 6,
+  "cote d ivoire": 6,
   "ivory coast": 6,
   "cuba": 6,
   "ghana": 6,
-  "guinée-bissau": 6,
   "guinee bissau": 6,
+  "guinée-bissau": 6,
   "guinea-bissau": 6,
-  "guinée équatoriale": 6,
+  "guinee equatorial": 6,
   "guinee equatoriale": 6,
+  "guinée équatoriale": 6,
   "equatorial guinea": 6,
   "inde": 6,
   "india": 6,
-  "indonésie": 6,
   "indonesie": 6,
+  "indonésie": 6,
   "indonesia": 6,
   "japon": 6,
   "japan": 6,
   "kenya": 6,
+  "malisie": 6,
   "malaisie": 6,
   "malaysia": 6,
   "mexique": 6,
   "mexico": 6,
-  "sénégal": 6,
   "senegal": 6,
+  "sénégal": 6,
   "singapour": 6,
   "singapore": 6,
   "venezuela": 6,
-  "guinée": 6,
   "guinee conakry": 6,
+  "guinee": 6,
+  "guinée": 6,
   "guinea": 6,
   "brunei": 6,
-  "dar es salaam": 6,
   "daressalem": 6,
+  "dar es salaam": 6,
 
-  // ── Zone 7 ───────────────────────────────────────────
+  // ── ZONE 7 ───────────────────────────────────────────
   "angola": 7,
   "australie": 7,
   "australia": 7,
   "bahamas": 7,
   "bangladesh": 7,
-  "barbade": 7,
   "barbados": 7,
-  "bénin": 7,
+  "barbade": 7,
   "benin": 7,
-  "bolivie": 7,
+  "bénin": 7,
   "bolivia": 7,
+  "bolivie": 7,
   "botswana": 7,
   "burundi": 7,
-  "cambodge": 7,
   "cambodie": 7,
+  "cambodge": 7,
   "cambodia": 7,
   "canaries": 7,
   "iles canaries": 7,
   "canary islands": 7,
-  "cap-vert": 7,
   "cap vert": 7,
+  "cap-vert": 7,
   "cape verde": 7,
   "cayman islands": 7,
   "iles caimans": 7,
-  "république centrafricaine": 7,
   "centre afrique": 7,
+  "république centrafricaine": 7,
+  "republique centrafricaine": 7,
   "central african republic": 7,
   "chili": 7,
   "chile": 7,
@@ -298,26 +485,27 @@ export const EMS_COUNTRY_ZONES: Record<string, 1 | 2 | 3 | 4 | 5 | 6 | 7> = {
   "colombia": 7,
   "comores": 7,
   "comoros": 7,
+  "congo demo": 7,
   "congo (kinshasa)": 7,
-  "congo dem": 7,
   "dr congo": 7,
-  "congo (brazzaville)": 7,
   "congo rep": 7,
+  "congo (brazzaville)": 7,
   "costa rica": 7,
-  "république dominicaine": 7,
   "dominicaine": 7,
+  "république dominicaine": 7,
+  "republique dominicaine": 7,
   "dominican republic": 7,
-  "équateur": 7,
   "equateur": 7,
+  "équateur": 7,
   "ecuador": 7,
-  "érythrée": 7,
   "erytherie": 7,
+  "érythrée": 7,
   "eritrea": 7,
-  "éthiopie": 7,
   "ethiopie": 7,
+  "éthiopie": 7,
   "ethiopia": 7,
-  "fidji": 7,
   "fiji": 7,
+  "fidji": 7,
   "gabon": 7,
   "gambie": 7,
   "gambia": 7,
@@ -325,83 +513,86 @@ export const EMS_COUNTRY_ZONES: Record<string, 1 | 2 | 3 | 4 | 5 | 6 | 7> = {
   "grenada": 7,
   "guadeloupe": 7,
   "guatemala": 7,
-  "guyane française": 7,
   "guyane francaise": 7,
+  "guyane française": 7,
   "french guiana": 7,
-  "haïti": 7,
   "haiti": 7,
+  "haïti": 7,
   "honduras": 7,
   "iran": 7,
-  "jamaïque": 7,
   "jamaique": 7,
+  "jamaïque": 7,
   "jamaica": 7,
+  "lesoto": 7,
   "lesotho": 7,
   "liberia": 7,
   "macao": 7,
   "madagascar": 7,
   "malawi": 7,
-  "maldives": 7,
   "maldive": 7,
+  "maldives": 7,
   "martinique": 7,
-  "maurice": 7,
   "ile maurice": 7,
+  "maurice": 7,
   "mauritius": 7,
   "mongolie": 7,
   "mongolia": 7,
   "mozambique": 7,
   "namibie": 7,
   "namibia": 7,
-  "népal": 7,
   "nepal": 7,
+  "népal": 7,
   "nicaragua": 7,
-  "nouvelle-calédonie": 7,
   "nouvelle calidonie": 7,
+  "nouvelle-calédonie": 7,
   "new caledonia": 7,
-  "nouvelle-zélande": 7,
   "nouvelle zelande": 7,
+  "nouvelle-zélande": 7,
   "new zealand": 7,
   "ouganda": 7,
   "uganda": 7,
-  "ouzbékistan": 7,
+  "ozbekistan": 7,
   "uzbekistan": 7,
+  "ouzbékistan": 7,
   "saint-martin": 7,
   "saint martin": 7,
   "pakistan": 7,
   "panama": 7,
   "paraguay": 7,
-  "pérou": 7,
   "perou": 7,
+  "pérou": 7,
   "peru": 7,
-  "philippines": 7,
   "philippine": 7,
+  "philippines": 7,
   "porto rico": 7,
   "puerto rico": 7,
   "rwanda": 7,
   "salvador": 7,
   "el salvador": 7,
-  "seychelles": 7,
   "seychelle": 7,
+  "seychelles": 7,
   "sierra leone": 7,
   "somalie": 7,
   "somalia": 7,
-  "eswatini": 7,
-  "swaziland": 7,
-  "suriname": 7,
-  "sri lanka": 7,
   "sirilanka": 7,
+  "sri lanka": 7,
+  "suriname": 7,
+  "swaziland": 7,
+  "eswatini": 7,
   "tahiti": 7,
   "polynésie française": 7,
   "taiwan": 7,
-  "tadjikistan": 7,
   "tajikistan": 7,
+  "tadjikistan": 7,
   "tanzanie": 7,
   "tanzania": 7,
   "tchad": 7,
   "chad": 7,
-  "thaïlande": 7,
   "thailande": 7,
+  "thaïlande": 7,
   "thailand": 7,
   "togo": 7,
+  "turkmanistan": 7,
   "turkménistan": 7,
   "turkmenistan": 7,
   "uruguay": 7,
@@ -411,101 +602,152 @@ export const EMS_COUNTRY_ZONES: Record<string, 1 | 2 | 3 | 4 | 5 | 6 | 7> = {
   "zimbabwe": 7,
 };
 
-// ─── EMS 2026 International Tariff Grid (in DZD TTC) ─────────────────────────
-export const EMS_INTERNATIONAL_RATES: EmisRateRow[] = [
-  { weightKg: 0.25, ratesDzd: { zone1: 4242, zone2: 4545, zone3: 5050, zone4: 5555, zone5: 6060, zone6: 6262, zone7: 7070 } },
-  { weightKg: 0.50, ratesDzd: { zone1: 5050, zone2: 5757, zone3: 6262, zone4: 6767, zone5: 7373, zone6: 7575, zone7: 8383 } },
-  { weightKg: 1.00, ratesDzd: { zone1: 5454, zone2: 6262, zone3: 6666, zone4: 7171, zone5: 7777, zone6: 8080, zone7: 8989 } },
-  { weightKg: 2.00, ratesDzd: { zone1: 5757, zone2: 6565, zone3: 7070, zone4: 7575, zone5: 8181, zone6: 8686, zone7: 9797 } },
-  { weightKg: 3.00, ratesDzd: { zone1: 6464, zone2: 7272, zone3: 7676, zone4: 8282, zone5: 8787, zone6: 9696, zone7: 11211 } },
-  { weightKg: 4.00, ratesDzd: { zone1: 7070, zone2: 7878, zone3: 8282, zone4: 8888, zone5: 9393, zone6: 10504, zone7: 12221 } },
-  { weightKg: 5.00, ratesDzd: { zone1: 7878, zone2: 8888, zone3: 9292, zone4: 9999, zone5: 10706, zone6: 11514, zone7: 13332 } },
-  { weightKg: 6.00, ratesDzd: { zone1: 8484, zone2: 9494, zone3: 9999, zone4: 10605, zone5: 11413, zone6: 12625, zone7: 14443 } },
-  { weightKg: 7.00, ratesDzd: { zone1: 9191, zone2: 10201, zone3: 10605, zone4: 11312, zone5: 12019, zone6: 13736, zone7: 15554 } },
-  { weightKg: 8.00, ratesDzd: { zone1: 9797, zone2: 10807, zone3: 11312, zone4: 11918, zone5: 12726, zone6: 14847, zone7: 16665 } },
-  { weightKg: 9.00, ratesDzd: { zone1: 10504, zone2: 11514, zone3: 11918, zone4: 12625, zone5: 13938, zone6: 15958, zone7: 17776 } },
-  { weightKg: 10.00, ratesDzd: { zone1: 11514, zone2: 12524, zone3: 13130, zone4: 13736, zone5: 14746, zone6: 17069, zone7: 18887 } },
-  { weightKg: 11.00, ratesDzd: { zone1: 12221, zone2: 13130, zone3: 14039, zone4: 14645, zone5: 16059, zone6: 18180, zone7: 19998 } },
-  { weightKg: 12.00, ratesDzd: { zone1: 12827, zone2: 13837, zone3: 14948, zone4: 15554, zone5: 16968, zone6: 19291, zone7: 21109 } },
-  { weightKg: 13.00, ratesDzd: { zone1: 13534, zone2: 14544, zone3: 15857, zone4: 16362, zone5: 17877, zone6: 20402, zone7: 22220 } },
-  { weightKg: 14.00, ratesDzd: { zone1: 14140, zone2: 15150, zone3: 16766, zone4: 17271, zone5: 18685, zone6: 21513, zone7: 23331 } },
-  { weightKg: 15.00, ratesDzd: { zone1: 14847, zone2: 16059, zone3: 17877, zone4: 18382, zone5: 20301, zone6: 22624, zone7: 24442 } },
-  { weightKg: 16.00, ratesDzd: { zone1: 15554, zone2: 16766, zone3: 18685, zone4: 19291, zone5: 21210, zone6: 23735, zone7: 25553 } },
-  { weightKg: 17.00, ratesDzd: { zone1: 16160, zone2: 17372, zone3: 19594, zone4: 20200, zone5: 22018, zone6: 24846, zone7: 26664 } },
-  { weightKg: 18.00, ratesDzd: { zone1: 16867, zone2: 18079, zone3: 20503, zone4: 21109, zone5: 22927, zone6: 25957, zone7: 27775 } },
-  { weightKg: 19.00, ratesDzd: { zone1: 17473, zone2: 18685, zone3: 21412, zone4: 21917, zone5: 23836, zone6: 27068, zone7: 28886 } },
-  { weightKg: 20.00, ratesDzd: { zone1: 18483, zone2: 19594, zone3: 22523, zone4: 22624, zone5: 25957, zone6: 28280, zone7: 30098 } },
-  { weightKg: 21.00, ratesDzd: { zone1: 19190, zone2: 20200, zone3: 23432, zone4: 23533, zone5: 27068, zone6: 29593, zone7: 31411 } },
-  { weightKg: 22.00, ratesDzd: { zone1: 19796, zone2: 20907, zone3: 24240, zone4: 24442, zone5: 28179, zone6: 30906, zone7: 32724 } },
-  { weightKg: 23.00, ratesDzd: { zone1: 20503, zone2: 21513, zone3: 25149, zone4: 25250, zone5: 29290, zone6: 32320, zone7: 34037 } },
-  { weightKg: 24.00, ratesDzd: { zone1: 21210, zone2: 22220, zone3: 26058, zone4: 26159, zone5: 30401, zone6: 33633, zone7: 35350 } },
-  { weightKg: 25.00, ratesDzd: { zone1: 21816, zone2: 23028, zone3: 27068, zone4: 27977, zone5: 31512, zone6: 35047, zone7: 36764 } },
-  { weightKg: 26.00, ratesDzd: { zone1: 22523, zone2: 23634, zone3: 27977, zone4: 29088, zone5: 34340, zone6: 36360, zone7: 38077 } },
-  { weightKg: 27.00, ratesDzd: { zone1: 23129, zone2: 24341, zone3: 28886, zone4: 30199, zone5: 35451, zone6: 37673, zone7: 39491 } },
-  { weightKg: 28.00, ratesDzd: { zone1: 23836, zone2: 25048, zone3: 29795, zone4: 31310, zone5: 36562, zone6: 38986, zone7: 40804 } },
-  { weightKg: 29.00, ratesDzd: { zone1: 24543, zone2: 25654, zone3: 30704, zone4: 32421, zone5: 37673, zone6: 40299, zone7: 42117 } },
-  { weightKg: 30.00, ratesDzd: { zone1: 25553, zone2: 26765, zone3: 32017, zone4: 34138, zone5: 39491, zone6: 42218, zone7: 44137 } },
-  { weightKg: 31.00, ratesDzd: { zone1: 26159, zone2: 27573, zone3: 32926, zone4: 35249, zone5: 40703, zone6: 43430, zone7: 45450 } },
-  { weightKg: 32.00, ratesDzd: { zone1: 26866, zone2: 28381, zone3: 33734, zone4: 36360, zone5: 41915, zone6: 44642, zone7: 46763 } },
-  { weightKg: 33.00, ratesDzd: { zone1: 27472, zone2: 29088, zone3: 34643, zone4: 37471, zone5: 43127, zone6: 45854, zone7: 48076 } },
-  { weightKg: 34.00, ratesDzd: { zone1: 28179, zone2: 29896, zone3: 35552, zone4: 38582, zone5: 44339, zone6: 47066, zone7: 49490 } },
-  { weightKg: 35.00, ratesDzd: { zone1: 28886, zone2: 30704, zone3: 36461, zone4: 39693, zone5: 45551, zone6: 48379, zone7: 50803 } },
-  { weightKg: 36.00, ratesDzd: { zone1: 29492, zone2: 31411, zone3: 37370, zone4: 40804, zone5: 46763, zone6: 49591, zone7: 52116 } },
-  { weightKg: 37.00, ratesDzd: { zone1: 30199, zone2: 32219, zone3: 38178, zone4: 41915, zone5: 47975, zone6: 50803, zone7: 53429 } },
-  { weightKg: 38.00, ratesDzd: { zone1: 30805, zone2: 33027, zone3: 39087, zone4: 43026, zone5: 49187, zone6: 52015, zone7: 54742 } },
-  { weightKg: 39.00, ratesDzd: { zone1: 31512, zone2: 33734, zone3: 39996, zone4: 44137, zone5: 50399, zone6: 53227, zone7: 56156 } },
-  { weightKg: 40.00, ratesDzd: { zone1: 32219, zone2: 34542, zone3: 40905, zone4: 45248, zone5: 51712, zone6: 54439, zone7: 57469 } },
-  { weightKg: 41.00, ratesDzd: { zone1: 32825, zone2: 35350, zone3: 41814, zone4: 46359, zone5: 52924, zone6: 55651, zone7: 58782 } },
-  { weightKg: 42.00, ratesDzd: { zone1: 33532, zone2: 36158, zone3: 42622, zone4: 47470, zone5: 54136, zone6: 56863, zone7: 60095 } },
-  { weightKg: 43.00, ratesDzd: { zone1: 34239, zone2: 36966, zone3: 43430, zone4: 48581, zone5: 55348, zone6: 58075, zone7: 61408 } },
-];
+// ─── Index de recherche normalisé ─────────────────────────────────────────────
+const NORMALIZED_COUNTRY_ZONES: Record<string, EmsZoneNumber> = {};
+for (const [key, zone] of Object.entries(EMS_COUNTRY_ZONES)) {
+  NORMALIZED_COUNTRY_ZONES[normalizeCountryName(key)] = zone;
+}
 
 /**
- * Returns the EMS Zone (1-7) for a given country name or null if not found.
+ * Résolution de la Zone EMS (1 à 7) pour un pays donné.
+ * Insensible à la casse, aux accents et aux tirets/parenthèses.
  */
-export function getCountryZone(countryName?: string | null): 1 | 2 | 3 | 4 | 5 | 6 | 7 | null {
+export function getCountryZone(countryName?: string | null): EmsZoneNumber | null {
   if (!countryName) return null;
-  const normalized = countryName.trim().toLowerCase();
-  return EMS_COUNTRY_ZONES[normalized] ?? null;
+  const raw = countryName.trim().toLowerCase();
+  if (EMS_COUNTRY_ZONES[raw]) {
+    return EMS_COUNTRY_ZONES[raw];
+  }
+  const normalized = normalizeCountryName(countryName);
+  if (NORMALIZED_COUNTRY_ZONES[normalized]) {
+    return NORMALIZED_COUNTRY_ZONES[normalized];
+  }
+  // Recherche partielle par mot-clé si nom composé
+  for (const [key, zone] of Object.entries(NORMALIZED_COUNTRY_ZONES)) {
+    if (normalized.includes(key) || key.includes(normalized)) {
+      return zone;
+    }
+  }
+  return null;
 }
 
 /**
- * Converts a DZD price to EUR given an exchange rate (default 145 DZD = 1 EUR).
+ * Résolution du Palier de Poids EMS (arrondi systématique au palier supérieur).
+ * Paliers : 0.25, 0.5, puis 1, 2, ..., 43 kg.
  */
-export function convertDzdToEur(dzdAmount: number, exchangeRate: number = DEFAULT_EUR_EXCHANGE_RATE): number {
-  if (!dzdAmount || dzdAmount <= 0) return 0;
-  return Number((dzdAmount / exchangeRate).toFixed(2));
+export function resolveWeightBracket(weightKg: number): number {
+  if (!weightKg || weightKg <= 0.25) return 0.25;
+  if (weightKg <= 0.5) return 0.5;
+  const ceilInt = Math.ceil(weightKg);
+  if (ceilInt <= 43) return ceilInt;
+  return 43; // Plafond maximal de la grille EMS (43 kg)
 }
 
 /**
- * Looks up the EMS international shipping fee in DZD for a given zone and weight in kg.
+ * Convertit un montant DZD dans la devise cible (ex: EUR).
+ * Formule : montant_devise = Number((tarif_dzd / taux_de_change).toFixed(2))
+ */
+export function convertDzdToCurrency(
+  dzdAmount: number,
+  exchangeRate: number = DEFAULT_EUR_EXCHANGE_RATE,
+  targetCurrency: string = "EUR"
+): number {
+  if (!dzdAmount || dzdAmount <= 0) return 0;
+  if (targetCurrency.toUpperCase() === "DZD" || exchangeRate === 1) {
+    return dzdAmount;
+  }
+  const rate = exchangeRate > 0 ? exchangeRate : DEFAULT_EUR_EXCHANGE_RATE;
+  return Number((dzdAmount / rate).toFixed(2));
+}
+
+/**
+ * Rétrocompatibilité : conversion DZD vers EUR
+ */
+export function convertDzdToEur(
+  dzdAmount: number,
+  exchangeRate: number = DEFAULT_EUR_EXCHANGE_RATE
+): number {
+  return convertDzdToCurrency(dzdAmount, exchangeRate, "EUR");
+}
+
+/**
+ * Calcul complet des frais de livraison internationale EMS Champion Post Algeria (Grille 2026 TTC).
+ * 
+ * Étapes :
+ * 1. Résolution de la zone EMS du pays.
+ * 2. Résolution du palier de poids avec arrondi supérieur (0.25, 0.5, 1..43 kg).
+ * 3. Récupération du tarif exact en DZD TTC.
+ * 4. Conversion dans la devise cible.
+ * 
+ * @returns Objet complet contenant le pays, la zone, le palier, le prix en DZD, la devise et le prix final.
+ */
+export function calculateInternationalShipping(params: CalculateShippingParams): CalculateShippingResult {
+  const {
+    country,
+    weight,
+    targetCurrency = "EUR",
+    exchangeRate = targetCurrency.toUpperCase() === "DZD" ? 1 : DEFAULT_EUR_EXCHANGE_RATE,
+  } = params;
+
+  if (typeof weight !== "number" || isNaN(weight) || weight <= 0) {
+    throw new Error(`Poids de colis invalide : ${weight} kg`);
+  }
+
+  const zone = getCountryZone(country);
+  if (!zone) {
+    throw new Error(`Le pays de destination "${country}" n'est pas reconnu ou non desservi par le réseau EMS.`);
+  }
+
+  const billedWeight = resolveWeightBracket(weight);
+  const rateRow = EMS_TARIFF_GRID_2026[String(billedWeight)];
+  if (!rateRow) {
+    throw new Error(`Aucun tarif disponible pour le palier de poids ${billedWeight} kg`);
+  }
+
+  const priceDZD = rateRow[zone - 1];
+  const rate = exchangeRate > 0 ? exchangeRate : 1;
+  const finalPrice = targetCurrency.toUpperCase() === "DZD" || rate === 1
+    ? priceDZD
+    : Number((priceDZD / rate).toFixed(2));
+
+  return {
+    country,
+    zone,
+    zoneName: `ZONE_${zone}` as EmsZoneName,
+    rawWeight: weight,
+    billedWeight,
+    priceDZD,
+    targetCurrency: targetCurrency.toUpperCase(),
+    exchangeRate: rate,
+    finalPrice,
+  };
+}
+
+/**
+ * Rétrocompatibilité : Retourne le montant en DZD pour une zone/pays et un poids.
  */
 export function getInternationalShippingFeeDZD(
   zoneOrCountry: number | string,
   weightKg: number = 1.0
 ): number {
-  let zone: number | null = null;
+  let zone: EmsZoneNumber | null = null;
   if (typeof zoneOrCountry === "number") {
-    zone = zoneOrCountry;
+    zone = zoneOrCountry >= 1 && zoneOrCountry <= 7 ? (zoneOrCountry as EmsZoneNumber) : null;
   } else {
     zone = getCountryZone(zoneOrCountry);
   }
 
   if (!zone || zone < 1 || zone > 7) {
-    zone = 5; // Default fallback zone
+    zone = 5; // Zone par défaut si introuvable
   }
 
-  // Find matching or next higher weight row in table
-  const matchedRow =
-    EMS_INTERNATIONAL_RATES.find((row) => row.weightKg >= weightKg) ||
-    EMS_INTERNATIONAL_RATES[EMS_INTERNATIONAL_RATES.length - 1];
-
-  const zoneKey = `zone${zone}` as keyof EmisRateRow["ratesDzd"];
-  return matchedRow.ratesDzd[zoneKey];
+  const billedWeight = resolveWeightBracket(weightKg);
+  const row = EMS_TARIFF_GRID_2026[String(billedWeight)];
+  return row ? row[zone - 1] : 7777;
 }
 
 /**
- * Looks up the EMS international shipping fee in EUR for a given zone and weight in kg.
+ * Rétrocompatibilité : Retourne le montant en EUR pour une zone/pays et un poids.
  */
 export function getInternationalShippingFeeEUR(
   zoneOrCountry: number | string,

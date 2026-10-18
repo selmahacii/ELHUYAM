@@ -22,6 +22,8 @@ import {
   Save,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { calculateInternationalShipping } from "@/lib/international-shipping";
+import { COUNTRIES } from "@/lib/countries";
 
 interface Props {
   initialConfigured: boolean;
@@ -54,6 +56,23 @@ export default function DeliverySettingsClient({
 
   const [eurRate, setEurRate] = useState<number>(initialEurExchangeRate);
   const [savingRate, setSavingRate] = useState(false);
+
+  const [simCountry, setSimCountry] = useState("France");
+  const [simWeight, setSimWeight] = useState<number>(1.2);
+
+  let simResult: ReturnType<typeof calculateInternationalShipping> | null = null;
+  try {
+    if (simCountry && simWeight > 0) {
+      simResult = calculateInternationalShipping({
+        country: simCountry,
+        weight: simWeight,
+        targetCurrency: "EUR",
+        exchangeRate: eurRate > 0 ? eurRate : 270,
+      });
+    }
+  } catch {
+    simResult = null;
+  }
 
   async function handleSaveRate() {
     if (isNaN(eurRate) || eurRate <= 0) {
@@ -296,18 +315,18 @@ export default function DeliverySettingsClient({
           <div className="md:col-span-6 flex flex-col justify-between h-full space-y-3">
             <div className="text-[11px] bg-white p-3 rounded-lg border border-slate-200 text-slate-600 space-y-1">
               <span className="font-bold text-slate-800 block text-[10px] uppercase tracking-wider">
-                💡 Aperçu du calcul automatique :
+                💡 Exemples selon la Grille EMS 2026 :
               </span>
               <p>
-                Colis <strong>1.0 kg</strong> vers l'Europe (Zone 1 = 3 320 DA) :{" "}
+                Colis <strong>1.0 kg</strong> vers la France / Europe (Zone 2 = 6 262 DA) :{" "}
                 <strong className="text-amber-700 font-mono">
-                  {eurRate > 0 ? (3320 / eurRate).toFixed(2) : "0.00"} €
+                  {eurRate > 0 ? (6262 / eurRate).toFixed(2) : "0.00"} €
                 </strong>
               </p>
               <p>
-                Colis <strong>2.0 kg</strong> vers le Golfe / Moyen-Orient (Zone 2 = 6 010 DA) :{" "}
+                Colis <strong>2.0 kg</strong> vers les Émirats / Golfe (Zone 4 = 7 575 DA) :{" "}
                 <strong className="text-amber-700 font-mono">
-                  {eurRate > 0 ? (6010 / eurRate).toFixed(2) : "0.00"} €
+                  {eurRate > 0 ? (7575 / eurRate).toFixed(2) : "0.00"} €
                 </strong>
               </p>
             </div>
@@ -329,6 +348,71 @@ export default function DeliverySettingsClient({
                   </>
                 )}
               </Button>
+            </div>
+          </div>
+        </div>
+
+        {/* ── 🧪 Simulateur Interactif Grille EMS 2026 TTC ─────────────────── */}
+        <div className="mt-4 pt-4 border-t border-slate-100">
+          <div className="flex items-center gap-2 mb-3">
+            <span className="text-sm">📦</span>
+            <h3 className="font-display text-xs font-bold uppercase tracking-wider text-slate-800">
+              Simulateur Officiel EMS Champion Post Algeria (Grille 2026 TTC)
+            </h3>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 bg-amber-50/40 p-4 rounded-xl border border-amber-200/60 items-center">
+            <div className="sm:col-span-5 space-y-1">
+              <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-600">
+                Pays de destination
+              </label>
+              <select
+                value={simCountry}
+                onChange={(e) => setSimCountry(e.target.value)}
+                className="w-full border border-slate-200 rounded-lg px-3 py-2 text-xs font-semibold text-slate-800 bg-white focus:outline-none focus:border-amber-600 h-9"
+              >
+                {COUNTRIES.map((c) => (
+                  <option key={c.name} value={c.name}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="sm:col-span-3 space-y-1">
+              <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-600">
+                Poids du colis (kg)
+              </label>
+              <input
+                type="number"
+                step="0.1"
+                min="0.1"
+                max="43"
+                value={simWeight}
+                onChange={(e) => setSimWeight(parseFloat(e.target.value) || 0)}
+                className="w-full border border-slate-200 rounded-lg px-3 py-2 text-xs font-bold font-mono text-slate-800 bg-white focus:outline-none focus:border-amber-600 h-9"
+              />
+            </div>
+
+            <div className="sm:col-span-4 bg-white p-2.5 rounded-lg border border-amber-200 shadow-2xs text-[11px] space-y-0.5">
+              {simResult ? (
+                <>
+                  <div className="flex justify-between items-center text-slate-500 text-[10px]">
+                    <span className="font-bold text-slate-700">{simResult.zoneName}</span>
+                    <span>Palier : <strong>{simResult.billedWeight} kg</strong></span>
+                  </div>
+                  <div className="flex justify-between items-baseline pt-1 border-t border-slate-100">
+                    <span className="text-slate-500 text-[10px]">Tarif DZD TTC :</span>
+                    <strong className="font-mono text-slate-800">{simResult.priceDZD.toLocaleString()} DA</strong>
+                  </div>
+                  <div className="flex justify-between items-baseline">
+                    <span className="text-slate-500 text-[10px]">Coût Client (€) :</span>
+                    <strong className="font-mono text-amber-700 text-sm font-extrabold">{simResult.finalPrice.toFixed(2)} €</strong>
+                  </div>
+                </>
+              ) : (
+                <p className="text-red-500 text-[10px] font-medium py-1">Pays non desservi ou poids invalide</p>
+              )}
             </div>
           </div>
         </div>
