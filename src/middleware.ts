@@ -70,8 +70,14 @@ export default async function middleware(req: any, ctx: any) {
   }
 }
 
+// Narrow the matcher to ONLY protected & auth routes.
+// This prevents middleware from running on public pages (/shop, /, /faq, etc.)
+// which was the primary cause of excessive Vercel Edge CPU usage on the Hobby plan.
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|mp4|ico|css|js)$).*)",
+    "/admin/:path*",
+    "/account/:path*",
+    "/wishlist/:path*",
+    "/auth/:path*",
   ],
 };

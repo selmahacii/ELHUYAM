@@ -118,7 +118,12 @@ export default function Providers({ children }: ProvidersProps) {
   );
 
   return (
-    <SessionProvider basePath="/api/auth">
+    <SessionProvider
+      basePath="/api/auth"
+      refetchOnWindowFocus={false}
+      refetchInterval={0}
+      refetchWhenOffline={false}
+    >
       <QueryClientProvider client={queryClient}>
         <StateSync />
         {children}

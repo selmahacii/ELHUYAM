@@ -14,13 +14,14 @@ interface Bucket {
 
 const store = new Map<string, Bucket>();
 
-// Periodically clean up expired buckets to prevent memory leaks
-setInterval(() => {
+// Passive cleanup: purge expired buckets on every request (no setInterval needed).
+// setInterval on Vercel keeps the event loop alive, inflating billed CPU time.
+function sweepExpired(): void {
   const now = Date.now();
   for (const [key, bucket] of store) {
     if (now > bucket.resetAt) store.delete(key);
   }
-}, 60_000);
+}
 
 /**
  * @param identifier  Unique key (e.g. IP address or userId)
@@ -35,6 +36,9 @@ export function rateLimit(
   limit: number,
   windowMs: number,
 ): boolean {
+  // Passively sweep expired entries on every call — no background timer needed
+  sweepExpired();
+
   const key = `${namespace}:${identifier}`;
   const now = Date.now();
   const bucket = store.get(key);

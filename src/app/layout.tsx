@@ -105,45 +105,6 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html lang={locale} dir={locale === "ar" ? "rtl" : "ltr"} className="scroll-smooth" suppressHydrationWarning>
       <head>
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `
-              // Client-side JS error capture only (no continuous pinging)
-              window.addEventListener('error', function(e) {
-                try {
-                  // Ignore Facebook/Instagram IAB internal errors
-                  if (e.filename && e.filename.indexOf('iabjs://') === 0) return;
-                  fetch('/api/debug-log', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                      level: 'error',
-                      message: e.message || 'Script error',
-                      url: e.filename || window.location.href,
-                      stack: e.error ? e.error.stack : null
-                    })
-                  });
-                } catch(_) {}
-              });
-              window.addEventListener('unhandledrejection', function(e) {
-                try {
-                  var msg = String(e.reason || '');
-                  if (msg.indexOf('AbortError') !== -1 || msg.indexOf('Transition was skipped') !== -1) return;
-                  fetch('/api/debug-log', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                      level: 'unhandledrejection',
-                      message: msg,
-                      url: window.location.href,
-                      stack: e.reason && e.reason.stack ? e.reason.stack : null
-                    })
-                  });
-                } catch(_) {}
-              });
-            `,
-          }}
-        />
         {locale === "ar" && (
           <style dangerouslySetInnerHTML={{ __html: `
             body {

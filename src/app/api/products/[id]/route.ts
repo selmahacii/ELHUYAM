@@ -61,7 +61,15 @@ export async function GET(_req: NextRequest, { params }: Params) {
     });
 
     if (!product) return errorResponse("Product not found", 404);
-    return successResponse(product);
+
+    return new Response(JSON.stringify({ success: true, data: product }), {
+      status: 200,
+      headers: {
+        "Content-Type": "application/json",
+        // Cache product data at Vercel Edge CDN — 0 CPU for cached hits
+        "Cache-Control": "public, s-maxage=3600, stale-while-revalidate=86400",
+      },
+    });
   } catch {
     return errorResponse("Failed to fetch product.", 500);
   }

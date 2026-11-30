@@ -51,7 +51,14 @@ export async function GET(req: NextRequest) {
       exchangeRate,
     });
 
-    return successResponse(result);
+    return new Response(JSON.stringify({ success: true, data: result }), {
+      status: 200,
+      headers: {
+        "Content-Type": "application/json",
+        // Cache shipping calculations at Vercel Edge CDN for 1h (rates change rarely)
+        "Cache-Control": "public, s-maxage=3600, stale-while-revalidate=86400",
+      },
+    });
   } catch (err: any) {
     return errorResponse(err?.message || "Erreur lors du calcul de livraison", 400);
   }
@@ -88,7 +95,14 @@ export async function POST(req: NextRequest) {
       exchangeRate,
     });
 
-    return successResponse(result);
+    return new Response(JSON.stringify({ success: true, data: result }), {
+      status: 200,
+      headers: {
+        "Content-Type": "application/json",
+        // Cache POST shipping results too (same params = same result)
+        "Cache-Control": "public, s-maxage=3600, stale-while-revalidate=86400",
+      },
+    });
   } catch (err: any) {
     return errorResponse(err?.message || "Erreur lors du calcul de livraison", 400);
   }
