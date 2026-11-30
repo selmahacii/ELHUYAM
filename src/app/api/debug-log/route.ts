@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 
-export const runtime = "edge";
+// Downgraded from Edge to Node: Edge runtime burns CDN CPU on every client error.
+// The debug-log script was removed from layout.tsx — this route is now a no-op sink
+// kept only as a safety net if any old client still posts to it.
+export const runtime = "nodejs";
 
 // Device/Browser classification (mirrors middleware)
 function classifyUA(ua: string): { device: string; browser: string } {

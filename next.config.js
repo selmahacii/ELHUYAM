@@ -16,6 +16,11 @@ const cdnCacheHeaders = [
   { key: "Cache-Control", value: "public, s-maxage=600, stale-while-revalidate=3600" },
 ];
 
+// Long-lived cache for truly static pages (no dynamic data)
+const staticPageHeaders = [
+  { key: "Cache-Control", value: "public, s-maxage=86400, stale-while-revalidate=604800" },
+];
+
 const nextConfig = {
   output: "standalone",
   serverExternalPackages: ["@prisma/client"],
@@ -42,15 +47,27 @@ const nextConfig = {
           { key: "Cache-Control", value: "public, max-age=31536000, immutable" },
         ],
       },
-      // Public static & content pages: Cache on Vercel Edge CDN for 10 min, stale-while-revalidate for 1h
-      // Triggers ZERO Vercel Function Invocations & 0 Active CPU when served from CDN!
+      // ── Ultra-static pages (legal/info, never change without deploy) ────────
       {
-        source: "/(about|contact|faq|privacy|returns|shipping|terms|categories)",
+        source: "/(privacy|returns|terms|faq)",
+        headers: staticPageHeaders,
+      },
+      // ── Dynamic public pages (product catalog, categories) — 10min CDN ─────
+      {
+        source: "/(|shop|categories|about|contact|shipping)",
         headers: cdnCacheHeaders,
       },
+      // ── Public API endpoints served from CDN ─────────────────────────────
       {
-        source: "/api/(categories|public-reviews)",
+        source: "/api/(categories|public-reviews|ping)",
         headers: cdnCacheHeaders,
+      },
+      // ── Shipping calculator — cached 1h (rates change rarely) ────────────
+      {
+        source: "/api/shipping/calculate",
+        headers: [
+          { key: "Cache-Control", value: "public, s-maxage=3600, stale-while-revalidate=86400" },
+        ],
       },
     ];
   },
