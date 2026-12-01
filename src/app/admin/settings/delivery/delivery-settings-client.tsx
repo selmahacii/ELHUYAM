@@ -570,12 +570,12 @@ export default function DeliverySettingsClient({
             <div className="space-y-2">
               <div className="flex flex-col sm:flex-row sm:items-center gap-2 bg-slate-50 border border-gray-100 rounded-2xl p-2.5">
                 <code className="text-[10px] font-mono text-slate-700 flex-1 truncate select-all py-1 sm:py-0 text-center sm:text-left">
-                  {mounted && typeof window !== "undefined" ? window.location.origin : "https://votre-boutique.com"}/api/webhooks/zrexpress
+                  {(mounted && typeof window !== "undefined" ? window.location.origin.replace("://www.", "://") : "https://elhuyam.com")}/api/webhooks/zrexpress
                 </code>
                 <button
                   type="button"
                   onClick={() => {
-                    const origin = typeof window !== "undefined" ? window.location.origin : "https://votre-boutique.com";
+                    const origin = typeof window !== "undefined" ? window.location.origin.replace("://www.", "://") : "https://elhuyam.com";
                     const url = `${origin}/api/webhooks/zrexpress`;
                     navigator.clipboard.writeText(url);
                     toast.success("Lien de synchronisation copié ✓");
@@ -590,7 +590,7 @@ export default function DeliverySettingsClient({
             <div className="flex gap-2.5 bg-blue-50/50 p-3 rounded-2xl">
               <Info className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
               <p className="text-[10px] text-blue-900 leading-relaxed">
-                <strong>Où coller ce lien ?</strong> Dans votre espace ZR Express → <strong>Paramètres</strong> → <strong>Webhook</strong>. Collez ce lien et sauvegardez pour un suivi automatique.
+                <strong>Où coller ce lien ?</strong> Dans votre espace ZR Express → <strong>Paramètres</strong> → <strong>Webhook</strong>. Utilisez bien l&apos;URL exacte avec <code className="font-mono">/api/webhooks/zrexpress</code> et <strong>sans <code>www.</code></strong> (sinon Vercel renvoie une redirection 307 refusée par Svix).
               </p>
             </div>
           </div>

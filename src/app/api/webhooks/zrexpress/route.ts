@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { db } from "@/lib/db";
+import { db, withDbRetry } from "@/lib/db";
 import { successResponse, errorResponse } from "@/lib/api-response";
 import { updateOrderAdmin } from "@/lib/orders";
 import { sendOrderShippedEmail } from "@/lib/email";
@@ -51,35 +51,73 @@ const ZR_STATE_MAP: Record<string, string> = {
 };
 
 function mapZRState(stateName: string): string | null {
-  return ZR_STATE_MAP[stateName.toLowerCase()] ?? null;
+  return ZR_STATE_MAP[stateName.trim().toLowerCase()] ?? null;
+}
+
+function extractString(val: unknown): string | undefined {
+  return typeof val === "string" && val.trim() ? val.trim() : undefined;
+}
+
+export async function GET() {
+  return successResponse({ status: "ok", endpoint: "zrexpress-webhook" });
 }
 
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
+    const rawText = await req.text();
+    if (!rawText || !rawText.trim()) {
+      return successResponse({ message: "Empty ping received" });
+    }
+
+    let body: any;
+    try {
+      body = JSON.parse(rawText);
+    } catch {
+      return errorResponse("Invalid JSON payload", 400);
+    }
 
     // Svix dispatches events wrapped in a 'data' object. Fallback to raw body if not present.
-    const payload = body.data ?? body;
+    const payload = (body && typeof body === "object" && body.data && typeof body.data === "object")
+      ? body.data
+      : body;
 
-    const trackingNumber: string | undefined = payload.trackingNumber ?? payload.tracking_number;
-    const stateName: string | undefined = payload.stateName ?? payload.state_name ?? payload.status;
-    const parcelId: string | undefined = payload.id ?? payload.parcelId;
+    const trackingNumber =
+      extractString(payload?.trackingNumber) ??
+      extractString(payload?.tracking_number) ??
+      extractString(payload?.parcel?.trackingNumber);
+
+    const parcelId =
+      extractString(payload?.parcelId) ??
+      extractString(payload?.parcel_id) ??
+      extractString(payload?.id) ??
+      extractString(payload?.parcel?.id);
+
+    const stateName =
+      extractString(payload?.newStateName) ??
+      extractString(payload?.new_state_name) ??
+      extractString(payload?.stateName) ??
+      extractString(payload?.state_name) ??
+      extractString(payload?.state?.name) ??
+      extractString(payload?.newState?.name) ??
+      extractString(payload?.status);
 
     // Return 200 OK for test pings or empty payloads from Svix/ZR Express
-    if (!trackingNumber) {
-      console.log("[ZR Express Webhook] Received test ping or payload without tracking number.");
+    if (!trackingNumber && !parcelId) {
+      console.log("[ZR Express Webhook] Received test ping or payload without tracking/parcel ID.");
       return successResponse({ message: "Ping received successfully" });
     }
 
+    const orFilters: Array<Record<string, string>> = [];
+    if (trackingNumber) orFilters.push({ trackingNumber });
+    if (parcelId) orFilters.push({ zrParcelId: parcelId });
+
     // Find the matching order
-    const order = await db.order.findFirst({
-      where: {
-        OR: [
-          { trackingNumber },
-          ...(parcelId ? [{ zrParcelId: parcelId }] : []),
-        ],
-      },
-    });
+    const order = await withDbRetry(() =>
+      db.order.findFirst({
+        where: { OR: orFilters },
+        include: { user: { select: { email: true, name: true } } },
+      })
+    ) as any;
 
     if (!order) return successResponse({ message: "Order not found — ignored" });
 
@@ -132,7 +170,8 @@ export async function POST(req: NextRequest) {
     }
 
     return successResponse({ received: true });
-  } catch {
+  } catch (err) {
+    console.error("[ZR Express Webhook Error]", err);
     return errorResponse("Webhook processing failed", 500);
   }
 }
