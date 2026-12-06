@@ -101,6 +101,7 @@ async function zrFetch<T>(
 
   const isJwt = settings.secretKey.startsWith("eyJ");
   const defaultHeaders: Record<string, string> = {
+    "Accept": "application/json",
     "Content-Type": "application/json",
     "X-Tenant": settings.tenantId,
     "X-Api-Key": settings.secretKey,
@@ -289,7 +290,6 @@ export async function zrTestConnection(settings: ZRSettings): Promise<{ ok: bool
 // ── Catalog & Stock Management API ────────────────────────────────────────────
 
 export interface ZRProductPayload {
-  id?: string;
   name: string;
   categoryId: string;
   subCategoryId: string;
@@ -303,35 +303,137 @@ export interface ZRProductPayload {
   sku?: string;
 }
 
+export interface ZRUpdateProductPayload {
+  id: string;
+  name?: string;
+  categoryId?: string;
+  subCategoryId?: string;
+  purchasePrice?: number;
+  length?: number;
+  width?: number;
+  height?: number;
+  weight?: number;
+  sku?: string;
+}
+
+function sanitizeZRProductName(name: string): string {
+  // ZR Express forbids "|" and requires 2..200 characters
+  const cleaned = String(name || "").replace(/\|/g, "-").replace(/\s+/g, " ").trim();
+  const sliced = cleaned.slice(0, 200);
+  return sliced.length >= 2 ? sliced : "Produit EL HUYAM";
+}
+
+export async function zrSearchCategories(
+  settings: ZRSettings,
+  keyword = "",
+  pageNumber = 1,
+  pageSize = 50,
+  includeSubCategories = true
+): Promise<{ ok: boolean; data?: any; error?: string; status?: number; rawBody?: string }> {
+  return zrFetch<any>(settings, "/categories/search", {
+    method: "POST",
+    body: JSON.stringify({
+      keyword,
+      pageNumber,
+      pageSize,
+      includeSubCategories,
+    }),
+  });
+}
+
 export async function zrCreateProduct(
   settings: ZRSettings,
   payload: ZRProductPayload
 ): Promise<{ ok: boolean; data?: { id: string }; error?: string; status?: number; rawBody?: string }> {
+  if (!(payload.basePrice > 0)) {
+    return { ok: false, error: "Base price must be greater than 0.", status: 400 };
+  }
+  if (payload.purchasePrice !== undefined && !(payload.purchasePrice > 0)) {
+    return { ok: false, error: "Purchase price must be greater than 0.", status: 400 };
+  }
+
+  // Strictly match CreateProductRequest schema (additionalProperties: false — no extra keys like `id`)
+  const body: ZRProductPayload = {
+    name: sanitizeZRProductName(payload.name),
+    categoryId: payload.categoryId,
+    subCategoryId: payload.subCategoryId,
+    basePrice: Number(payload.basePrice),
+    length: Number(payload.length),
+    width: Number(payload.width),
+    height: Number(payload.height),
+    localStock: Math.max(0, Math.trunc(Number(payload.localStock))),
+    ...(payload.purchasePrice !== undefined ? { purchasePrice: Number(payload.purchasePrice) } : {}),
+    ...(payload.weight !== undefined ? { weight: Number(payload.weight) } : {}),
+    ...(payload.sku ? { sku: payload.sku.trim() } : {}),
+  };
+
   return zrFetch<{ id: string }>(settings, "/products", {
     method: "POST",
-    body: JSON.stringify(payload),
+    body: JSON.stringify(body),
   });
 }
 
 export async function zrUpdateProduct(
   settings: ZRSettings,
   id: string,
-  payload: Partial<ZRProductPayload> & { id: string }
+  payload: ZRUpdateProductPayload
 ): Promise<{ ok: boolean; data?: { id: string }; error?: string; status?: number; rawBody?: string }> {
+  if (payload.purchasePrice !== undefined && !(payload.purchasePrice > 0)) {
+    return { ok: false, error: "Purchase price must be greater than 0.", status: 400 };
+  }
+
+  // Strictly match UpdateProductRequest schema (additionalProperties: false — basePrice/localStock use dedicated PATCH endpoints)
+  const body: ZRUpdateProductPayload = {
+    id,
+    ...(payload.name !== undefined ? { name: sanitizeZRProductName(payload.name) } : {}),
+    ...(payload.categoryId !== undefined ? { categoryId: payload.categoryId } : {}),
+    ...(payload.subCategoryId !== undefined ? { subCategoryId: payload.subCategoryId } : {}),
+    ...(payload.purchasePrice !== undefined ? { purchasePrice: Number(payload.purchasePrice) } : {}),
+    ...(payload.length !== undefined ? { length: Number(payload.length) } : {}),
+    ...(payload.width !== undefined ? { width: Number(payload.width) } : {}),
+    ...(payload.height !== undefined ? { height: Number(payload.height) } : {}),
+    ...(payload.weight !== undefined ? { weight: Number(payload.weight) } : {}),
+    ...(payload.sku !== undefined ? { sku: payload.sku.trim() } : {}),
+  };
+
   return zrFetch<{ id: string }>(settings, `/products/${encodeURIComponent(id)}`, {
     method: "PUT",
-    body: JSON.stringify(payload),
+    body: JSON.stringify(body),
+  });
+}
+
+export async function zrUpdateProductPrice(
+  settings: ZRSettings,
+  id: string,
+  basePrice: number
+): Promise<{ ok: boolean; data?: any; error?: string; status?: number; rawBody?: string }> {
+  if (!(basePrice > 0)) {
+    return { ok: false, error: "Base price must be greater than 0.", status: 400 };
+  }
+  return zrFetch<any>(settings, `/products/${encodeURIComponent(id)}/price`, {
+    method: "PATCH",
+    body: JSON.stringify({ id, basePrice: Number(basePrice) }),
+  });
+}
+
+export async function zrUpdateProductLocalStock(
+  settings: ZRSettings,
+  productId: string,
+  localStock: number
+): Promise<{ ok: boolean; data?: any; error?: string; status?: number; rawBody?: string }> {
+  return zrFetch<any>(settings, `/products/product/${encodeURIComponent(productId)}/local-stock`, {
+    method: "PATCH",
+    body: JSON.stringify({ productId, localStock: Math.max(0, Math.trunc(Number(localStock))) }),
   });
 }
 
 export async function zrCreateStockMovement(
   settings: ZRSettings,
-  products: Array<{ productId: string; quantity: number }>,
-  hubStockId?: string
+  products: Array<{ productId: string; quantity: number }>
 ): Promise<{ ok: boolean; data?: { id: string }; error?: string; status?: number; rawBody?: string }> {
   return zrFetch<{ id: string }>(settings, "/stock-movements/product/warehouse-stock/user", {
     method: "POST",
-    body: JSON.stringify({ products, hubStockId }),
+    body: JSON.stringify({ products }),
   });
 }
 

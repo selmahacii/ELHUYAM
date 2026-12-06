@@ -60,7 +60,9 @@ export async function POST(req: NextRequest, { params }: Props) {
       .map((item: any) => `${item.productTitle} (x${item.quantity})`)
       .join(", ");
 
-    const customerName = `${order.shippingFirstName ?? ""} ${order.shippingLastName ?? ""}`.trim() || "Client";
+    const rawCustomerName = `${order.shippingFirstName ?? ""} ${order.shippingLastName ?? ""}`.replace(/\s+/g, " ").trim() || "Client";
+    // ZR Express create-parcel doc requires customer.name between 2 and 100 chars
+    const customerName = rawCustomerName.length < 2 ? `${rawCustomerName} Client`.slice(0, 100) : rawCustomerName.slice(0, 100);
     const deliveryAddress = (order.shippingStreet || order.shippingCity || wilayaName || "Alger").trim();
 
     // Map ZR Express delivery type ('home' or 'pickup-point')
