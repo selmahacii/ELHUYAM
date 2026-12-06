@@ -12,7 +12,7 @@ import { getThumbnail } from "@/lib/cloudinary";
 import { WILAYAS, getShippingCost } from "@/lib/wilayas";
 import { COUNTRIES } from "@/lib/countries";
 import { COMMUNES } from "@/lib/communes";
-import { BUREAUX } from "@/lib/bureaux";
+import { BUREAUX, formatBureauLabel } from "@/lib/bureaux";
 import { useRegion } from "@/providers/region-provider";
 import { cleanPhoneNumber, validatePhoneNumber } from "@/lib/validations";
 import { getInternationalShippingFeeEUR, getCountryZone } from "@/lib/international-shipping";
@@ -677,9 +677,9 @@ export default function CheckoutPage() {
                     <label className={labelCls}>Bureau de retrait Stop Desk *</label>
                     <select {...register("bureau")} className={inputCls}>
                       <option value="">Sélectionnez le bureau de retrait...</option>
-                      {BUREAUX.filter((b) => b.wilayaCode === selectedWilaya).map((b) => (
-                        <option key={b.name} value={b.name}>
-                          {b.nameAr} ({b.name.replace(/Hub\s+/i, "").replace(/\s+\d+\s+مكتب\s+\S+/i, "")}) — {b.address}
+                      {BUREAUX.filter((b) => b.isHub && b.wilayaCode === selectedWilaya).map((b) => (
+                        <option key={b.zrHubId} value={b.name}>
+                          {formatBureauLabel(b)}
                         </option>
                       ))}
                     </select>

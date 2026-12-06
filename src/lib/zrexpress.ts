@@ -1,5 +1,5 @@
 import { db } from "@/lib/db";
-import { BUREAUX } from "@/lib/bureaux";
+import { findBureauMatch } from "@/lib/bureaux";
 import { getWilayaByCode } from "@/lib/wilayas";
 import { ZR_WILAYA_TERRITORIES, normalizeZRSearchedText } from "@/lib/zr-territories";
 
@@ -404,14 +404,16 @@ export async function zrSearchTerritories(
 // create-parcel payload — resolved by searching ZR's hub directory by name.
 export async function zrSearchHubs(
   settings: ZRSettings,
-  keyword?: string
+  keyword?: string,
+  pageNumber = 1,
+  pageSize = 50
 ): Promise<{ ok: boolean; data?: any; error?: string; status?: number; rawBody?: string }> {
   return zrFetch<any>(settings, "/hubs/search", {
     method: "POST",
     body: JSON.stringify({
-      keyword,
-      pageSize: 20,
-      pageNumber: 1,
+      keyword: keyword ?? "",
+      pageSize,
+      pageNumber,
     }),
   });
 }
@@ -508,14 +510,123 @@ export async function resolveZRTerritoryIds(
 export async function zrGetAllHubs(
   settings: ZRSettings
 ): Promise<{ ok: boolean; data?: any; error?: string; status?: number; rawBody?: string }> {
-  const searchRes = await zrSearchHubs(settings, "");
-  if (searchRes.ok && Array.isArray(searchRes.data?.items) && searchRes.data.items.length > 0) {
-    return searchRes;
+  const allItems: any[] = [];
+  for (let page = 1; page <= 5; page++) {
+    const searchRes = await zrSearchHubs(settings, "", page, 100);
+    if (!searchRes.ok) {
+      if (page === 1) break;
+      return { ok: true, data: { items: allItems } };
+    }
+    const items = searchRes.data?.items || (Array.isArray(searchRes.data) ? searchRes.data : []);
+    if (!Array.isArray(items) || items.length === 0) break;
+    allItems.push(...items);
+    if (items.length < 100) break;
+  }
+  if (allItems.length > 0) {
+    return { ok: true, data: { items: allItems } };
   }
   return zrFetch<any>(settings, "/hubs");
 }
 
-const hubCache = new Map<string, string>();
+export interface ZRStopdeskResolution {
+  hubId: string;
+  cityTerritoryId?: string;
+  districtTerritoryId?: string;
+  hubName?: string;
+}
+
+const stopdeskCache = new Map<string, ZRStopdeskResolution>();
+
+function isActivePickupHub(h: any): boolean {
+  return (
+    h?.isVisible !== false &&
+    h?.isPickupPoint === true &&
+    h?.isPickup !== false &&
+    h?.pickup !== false &&
+    String(h?.type || h?.hubType || "").toLowerCase() !== "sorting-center"
+  );
+}
+
+/**
+ * Resolves the exact ZR Express active Stopdesk `hubId` AND matching territory IDs.
+ * Uses our synced 85-Stopdesk directory first (100% deterministic, never selects a
+ * Hold / Sorting / Non-Stopdesk hub like HUB CHERAGA), and falls back to paginated
+ * live ZR Express /hubs/search filtered strictly to `isVisible && isPickupPoint`.
+ */
+export async function resolveZRStopdeskDetails(
+  settings: ZRSettings,
+  wilayaName: string,
+  wilayaCode: string,
+  city?: string | null,
+  street?: string | null
+): Promise<ZRStopdeskResolution | null> {
+  const rawCity = city || "";
+  const rawStreet = street || "";
+  const cacheKey = `${wilayaCode}_${wilayaName}_${rawCity}_${rawStreet}`;
+  if (stopdeskCache.has(cacheKey)) {
+    return stopdeskCache.get(cacheKey)!;
+  }
+
+  // 1. Deterministic match against the 85 verified ZR Express Stopdesk bureaus
+  const matchedBureau = findBureauMatch(wilayaCode, rawStreet, rawCity);
+  if (matchedBureau && matchedBureau.isHub && matchedBureau.zrHubId) {
+    const resolved: ZRStopdeskResolution = {
+      hubId: matchedBureau.zrHubId,
+      cityTerritoryId: matchedBureau.cityTerritoryId,
+      districtTerritoryId: matchedBureau.districtTerritoryId,
+      hubName: matchedBureau.name,
+    };
+    stopdeskCache.set(cacheKey, resolved);
+    return resolved;
+  }
+
+  // 2. Fallback: Live paginated ZR Express hub search (strictly pickup-point & visible)
+  const targetWilayaEntry = ZR_WILAYA_TERRITORIES[wilayaCode];
+  const targetWilayaId = targetWilayaEntry?.zrWilayaId;
+  const cleanSearch = normalizeZRSearchedText(
+    (matchedBureau?.commune || rawCity || rawStreet || wilayaName || "")
+      .replace(/[\u0600-\u06FF\u0750-\u077F]+/g, " ")
+      .replace(/\b(bureau|stop\s*desk|hub)\b/gi, " ")
+      .replace(/(^|[^\d])\d{2}(?=[^\d]|$)/g, "$1 ")
+      .replace(/\s+/g, " ")
+      .trim()
+  ).toLowerCase();
+
+  try {
+    const allRes = await zrGetAllHubs(settings);
+    const rawItems = allRes.data?.items || (Array.isArray(allRes.data) ? allRes.data : []);
+    if (Array.isArray(rawItems) && rawItems.length > 0) {
+      const pickupItems = rawItems.filter(isActivePickupHub);
+      const wilayaPool = targetWilayaId
+        ? pickupItems.filter((h: any) => h.address?.cityTerritoryId === targetWilayaId)
+        : pickupItems;
+      const pool = wilayaPool.length > 0 ? wilayaPool : pickupItems;
+
+      const matched =
+        (cleanSearch &&
+          pool.find((h: any) => {
+            const hName = normalizeZRSearchedText(h.name || "").toLowerCase();
+            const hDist = normalizeZRSearchedText(h.address?.district || "").toLowerCase();
+            return hName.includes(cleanSearch) || (hDist && cleanSearch.includes(hDist));
+          })) ||
+        (wilayaPool.length > 0 ? wilayaPool[0] : undefined);
+
+      const foundId = matched?.id || matched?.hubId;
+      if (foundId) {
+        const resolved: ZRStopdeskResolution = {
+          hubId: foundId,
+          cityTerritoryId: matched?.address?.cityTerritoryId || targetWilayaId || undefined,
+          districtTerritoryId: matched?.address?.districtTerritoryId || undefined,
+          hubName: matched?.name,
+        };
+        stopdeskCache.set(cacheKey, resolved);
+        return resolved;
+      }
+    }
+  } catch {}
+
+  return null;
+}
 
 export async function resolveZRHubId(
   settings: ZRSettings,
@@ -537,89 +648,6 @@ export async function resolveZRHubId(
     wilayaName = param2 || "";
   }
 
-  const cacheKey = `${wilayaCode}_${wilayaName}_${rawCity}_${rawStreet}`;
-  if (hubCache.has(cacheKey)) {
-    return hubCache.get(cacheKey)!;
-  }
-
-  const rawFull = `${rawStreet} ${rawCity} ${wilayaName}`.toLowerCase();
-
-  // 1. Match local bureau entry
-  const matchedBureau = BUREAUX.find(
-    (b) =>
-      b.isHub &&
-      (rawFull.includes(b.name.toLowerCase()) ||
-        (b.nameAr && rawFull.includes(b.nameAr)) ||
-        (b.city && rawFull.includes(b.city.toLowerCase())) ||
-        (b.commune && rawFull.includes(b.commune.toLowerCase())))
-  ) || BUREAUX.find((b) => b.isHub && b.wilayaCode === wilayaCode);
-
-  const targetSearch = matchedBureau
-    ? normalizeZRSearchedText(matchedBureau.name.replace(/Hub\s+/i, "").replace(/\s+\d+\s+مكتب\s+\S+/i, ""))
-    : normalizeZRSearchedText(rawCity || wilayaName);
-
-  const targetWilayaCode = matchedBureau?.wilayaCode || wilayaCode;
-
-  const isPickupHub = (h: any) =>
-    h.isPickupPoint !== false &&
-    h.isPickup !== false &&
-    h.pickup !== false &&
-    !String(h.type || h.hubType || "").toLowerCase().includes("tri");
-
-  // 2. Search ZR Express hubs by target keyword
-  if (targetSearch) {
-    try {
-      const res = await zrSearchHubs(settings, targetSearch);
-      const rawItems = res.data?.items || (Array.isArray(res.data) ? res.data : []);
-      if (res.ok && Array.isArray(rawItems) && rawItems.length > 0) {
-        const pickupItems = rawItems.filter(isPickupHub);
-        const itemsToSearch = pickupItems.length > 0 ? pickupItems : rawItems;
-
-        const bestHub =
-          itemsToSearch.find((h: any) => {
-            const hName = normalizeZRSearchedText(h.name || h.hubName || h.address?.street || "").toLowerCase();
-            const hCity = normalizeZRSearchedText(h.address?.city || h.address?.district || "").toLowerCase();
-            return (
-              hName.includes(targetSearch.toLowerCase()) ||
-              hCity.includes(targetSearch.toLowerCase()) ||
-              (matchedBureau && hName.includes(normalizeZRSearchedText(matchedBureau.city).toLowerCase()))
-            );
-          }) || itemsToSearch[0];
-
-        const foundId = bestHub?.id || bestHub?.hubId;
-        if (foundId) {
-          hubCache.set(cacheKey, foundId);
-          return foundId;
-        }
-      }
-    } catch {}
-  }
-
-  // 3. Fallback: Search all tenant hubs
-  try {
-    const allRes = await zrGetAllHubs(settings);
-    const rawItems = allRes.data?.items || (Array.isArray(allRes.data) ? allRes.data : []);
-    if (Array.isArray(rawItems) && rawItems.length > 0) {
-      const pickupItems = rawItems.filter(isPickupHub);
-      const itemsToSearch = pickupItems.length > 0 ? pickupItems : rawItems;
-
-      const matched = itemsToSearch.find((item: any) => {
-        const name = normalizeZRSearchedText(item.name || item.hubName || item.city || "").toLowerCase();
-        const code = String(item.wilayaCode || item.code || "");
-        return (
-          (targetWilayaCode && code === targetWilayaCode) ||
-          (matchedBureau && name.includes(normalizeZRSearchedText(matchedBureau.city).toLowerCase())) ||
-          (targetSearch && name.includes(targetSearch.toLowerCase()))
-        );
-      });
-
-      if (matched?.id || matched?.hubId) {
-        const foundId = matched.id || matched.hubId;
-        hubCache.set(cacheKey, foundId);
-        return foundId;
-      }
-    }
-  } catch {}
-
-  return null;
+  const resolved = await resolveZRStopdeskDetails(settings, wilayaName, wilayaCode, rawCity, rawStreet);
+  return resolved?.hubId ?? null;
 }

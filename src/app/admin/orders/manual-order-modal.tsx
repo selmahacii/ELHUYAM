@@ -4,6 +4,7 @@ import { useState, useCallback, useEffect, useRef, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { X, Plus, Trash2, Search, Loader2, PackagePlus } from "lucide-react";
 import { WILAYAS } from "@/lib/wilayas";
+import { BUREAUX, formatBureauLabel } from "@/lib/bureaux";
 import { formatPrice } from "@/lib/utils";
 import { getThumbnail } from "@/lib/cloudinary";
 
@@ -88,6 +89,7 @@ export default function ManualOrderModal() {
   // Delivery
   const [wilayaCode, setWilayaCode] = useState("");
   const [deliveryType, setDeliveryType] = useState<"DOMICILE" | "STOPDESK">("DOMICILE");
+  const [bureau, setBureau] = useState("");
   const [street, setStreet] = useState("");
   const [city, setCity] = useState("");
 
@@ -221,6 +223,7 @@ export default function ManualOrderModal() {
     setSelectedVariants({});
     setWilayaCode("");
     setDeliveryType("DOMICILE");
+    setBureau("");
     setStreet("");
     setCity("");
     setPaymentMethod("cod");
@@ -250,6 +253,14 @@ export default function ManualOrderModal() {
     const selectedRate = deliveryType === "DOMICILE" ? selectedWilaya?.domicile : selectedWilaya?.stopdesk;
     if (selectedRate === 0) return setError("Delivery for this method is not available for the selected wilaya.");
 
+    let resolvedStreet = street.trim();
+    let resolvedCity = city.trim();
+    if (deliveryType === "STOPDESK" && bureau) {
+      resolvedStreet = `Bureau Stop Desk: ${bureau}`;
+      const matched = BUREAUX.find((b) => b.isHub && b.name === bureau);
+      resolvedCity = matched ? matched.city : resolvedCity || "Stop Desk Bureau";
+    }
+
     setSubmitting(true);
     try {
       const payload = {
@@ -265,8 +276,8 @@ export default function ManualOrderModal() {
         })),
         wilayaCode,
         deliveryType,
-        street: street.trim() || undefined,
-        city: city.trim() || undefined,
+        street: resolvedStreet || undefined,
+        city: resolvedCity || undefined,
         paymentMethod,
         paymentStatus,
         status,
@@ -583,7 +594,7 @@ export default function ManualOrderModal() {
                     <label className="text-xs text-black font-medium mb-1 block">Wilaya *</label>
                     <select
                       value={wilayaCode}
-                      onChange={(e) => setWilayaCode(e.target.value)}
+                      onChange={(e) => { setWilayaCode(e.target.value); setBureau(""); }}
                       className="w-full border border-black/20 px-3 py-2 text-sm focus:outline-none focus:border-black text-black bg-white"
                     >
                       <option value="">Select a wilaya...</option>
@@ -622,6 +633,24 @@ export default function ManualOrderModal() {
                       })}
                     </div>
                   </div>
+
+                  {deliveryType === "STOPDESK" && wilayaCode && (
+                    <div className="col-span-2">
+                      <label className="text-xs text-black font-medium mb-1 block">Bureau Stop Desk (ZR Express)</label>
+                      <select
+                        value={bureau}
+                        onChange={(e) => setBureau(e.target.value)}
+                        className="w-full border border-black/20 px-3 py-2 text-sm focus:outline-none focus:border-black text-black bg-white"
+                      >
+                        <option value="">Sélectionnez le bureau Stop Desk...</option>
+                        {BUREAUX.filter((b) => b.isHub && b.wilayaCode === wilayaCode).map((b) => (
+                          <option key={b.zrHubId} value={b.name}>
+                            {formatBureauLabel(b)}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
 
                   {deliveryType === "DOMICILE" && (
                     <>

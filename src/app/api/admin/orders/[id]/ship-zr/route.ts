@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
 import { successResponse, errorResponse } from "@/lib/api-response";
-import { getZRSettings, zrCreateParcel, zrSearchTerritories, resolveZRTerritoryIds, resolveZRHubId } from "@/lib/zrexpress";
+import { getZRSettings, zrCreateParcel, resolveZRTerritoryIds, resolveZRStopdeskDetails } from "@/lib/zrexpress";
 import { getWilayaByCode } from "@/lib/wilayas";
 import { sendOrderShippedEmail } from "@/lib/email";
 
@@ -93,7 +93,7 @@ export async function POST(req: NextRequest, { params }: Props) {
       fullStreetAddress = `${rawStreet}, ${rawCity}`;
     }
 
-    const { cityTerritoryId, districtTerritoryId } = await resolveZRTerritoryIds(
+    let { cityTerritoryId, districtTerritoryId } = await resolveZRTerritoryIds(
       settings,
       wilayaName,
       wilayaCode,
@@ -106,13 +106,23 @@ export async function POST(req: NextRequest, { params }: Props) {
 
     let hubId: string | null = null;
     if (zrDeliveryType === "pickup-point") {
-      hubId = await resolveZRHubId(
+      const stopdesk = await resolveZRStopdeskDetails(
         settings,
         wilayaName,
         wilayaCode,
         order.shippingCity,
         order.shippingStreet
       );
+      if (!stopdesk?.hubId) {
+        return errorResponse(
+          `Aucun bureau Stop Desk actif trouvé dans ZR Express pour la wilaya ${wilayaName} (${wilayaCode}).`,
+          400
+        );
+      }
+      hubId = stopdesk.hubId;
+      // Align deliveryAddress territory IDs with the exact Stopdesk hub to prevent Hold Hub mismatches
+      if (stopdesk.cityTerritoryId) cityTerritoryId = stopdesk.cityTerritoryId;
+      if (stopdesk.districtTerritoryId) districtTerritoryId = stopdesk.districtTerritoryId;
     }
 
     // Prepare ZR Express parcel payload per official CreateParcelRequest API schema
