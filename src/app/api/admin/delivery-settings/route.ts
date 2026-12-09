@@ -5,6 +5,8 @@ import { getZRSettings, saveZRSettings, zrTestConnection } from "@/lib/zrexpress
 import {
   getInternationalOrdersEnabled,
   setInternationalOrdersEnabled,
+  getNationalOrdersEnabled,
+  setNationalOrdersEnabled,
   getEurExchangeRate,
   setEurExchangeRate,
 } from "@/lib/settings";
@@ -14,6 +16,7 @@ const settingsSchema = z.object({
   secretKey: z.string().optional(),
   tenantId: z.string().optional(),
   internationalOrdersEnabled: z.boolean().optional(),
+  nationalOrdersEnabled: z.boolean().optional(),
   eurExchangeRate: z.coerce.number().positive("Le taux de change doit être supérieur à 0").optional(),
 });
 
@@ -22,9 +25,10 @@ export async function GET() {
     const session = await auth();
     if (session?.user?.role !== "ADMIN") return errorResponse("Unauthorized", 401);
 
-    const [settings, internationalOrdersEnabled, eurExchangeRate] = await Promise.all([
+    const [settings, internationalOrdersEnabled, nationalOrdersEnabled, eurExchangeRate] = await Promise.all([
       getZRSettings(),
       getInternationalOrdersEnabled(),
+      getNationalOrdersEnabled(),
       getEurExchangeRate(),
     ]);
 
@@ -39,6 +43,7 @@ export async function GET() {
       secretKey: maskedKey,
       tenantId: settings?.tenantId ?? "",
       internationalOrdersEnabled,
+      nationalOrdersEnabled,
       eurExchangeRate,
     });
   } catch {
@@ -64,10 +69,14 @@ export async function PUT(req: NextRequest) {
       return errorResponse(parsed.error.errors[0].message);
     }
 
-    let { secretKey, tenantId, internationalOrdersEnabled, eurExchangeRate } = parsed.data;
+    let { secretKey, tenantId, internationalOrdersEnabled, nationalOrdersEnabled, eurExchangeRate } = parsed.data;
 
     if (typeof internationalOrdersEnabled === "boolean") {
       await setInternationalOrdersEnabled(internationalOrdersEnabled);
+    }
+
+    if (typeof nationalOrdersEnabled === "boolean") {
+      await setNationalOrdersEnabled(nationalOrdersEnabled);
     }
 
     if (typeof eurExchangeRate === "number" && eurExchangeRate > 0) {
@@ -102,8 +111,9 @@ export async function PUT(req: NextRequest) {
       }
     }
 
-    const [updatedIntl, updatedRate, updatedSettings] = await Promise.all([
+    const [updatedIntl, updatedNatl, updatedRate, updatedSettings] = await Promise.all([
       getInternationalOrdersEnabled(),
+      getNationalOrdersEnabled(),
       getEurExchangeRate(),
       getZRSettings(),
     ]);
@@ -112,6 +122,7 @@ export async function PUT(req: NextRequest) {
       configured: !!updatedSettings, 
       connected,
       internationalOrdersEnabled: updatedIntl,
+      nationalOrdersEnabled: updatedNatl,
       eurExchangeRate: updatedRate,
       errorDetails,
     });

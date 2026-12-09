@@ -18,6 +18,7 @@ import {
   Truck,
   HelpCircle,
   Globe,
+  MapPin,
   Coins,
   Save,
 } from "lucide-react";
@@ -29,6 +30,7 @@ interface Props {
   initialConfigured: boolean;
   initialTenantId: string;
   initialInternationalOrdersEnabled?: boolean;
+  initialNationalOrdersEnabled?: boolean;
   initialEurExchangeRate?: number;
 }
 
@@ -36,6 +38,7 @@ export default function DeliverySettingsClient({
   initialConfigured,
   initialTenantId,
   initialInternationalOrdersEnabled = true,
+  initialNationalOrdersEnabled = true,
   initialEurExchangeRate = 270,
 }: Props) {
   const [mounted, setMounted] = useState(false);
@@ -53,6 +56,9 @@ export default function DeliverySettingsClient({
 
   const [intlEnabled, setIntlEnabled] = useState(initialInternationalOrdersEnabled);
   const [savingIntl, setSavingIntl] = useState(false);
+
+  const [natlEnabled, setNatlEnabled] = useState(initialNationalOrdersEnabled);
+  const [savingNatl, setSavingNatl] = useState(false);
 
   const [eurRate, setEurRate] = useState<number>(initialEurExchangeRate);
   const [savingRate, setSavingRate] = useState(false);
@@ -99,35 +105,47 @@ export default function DeliverySettingsClient({
     }
   }
 
-  async function handleToggleInternational(enabled: boolean) {
-    setSavingIntl(true);
-    setIntlEnabled(enabled);
+  async function handleToggleRegionOrders(scope: "national" | "international", enabled: boolean) {
+    const isNational = scope === "national";
+    const setSavingFlag = isNational ? setSavingNatl : setSavingIntl;
+    const setEnabledFlag = isNational ? setNatlEnabled : setIntlEnabled;
+
+    setSavingFlag(true);
+    setEnabledFlag(enabled);
     try {
       const res = await fetch("/api/admin/delivery-settings", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          secretKey: secretKey.trim() || "__KEEP__",
-          tenantId: tenantId.trim() || "ZR",
-          internationalOrdersEnabled: enabled,
-        }),
+        body: JSON.stringify(
+          isNational
+            ? { nationalOrdersEnabled: enabled }
+            : { internationalOrdersEnabled: enabled }
+        ),
       });
       const data = await res.json();
       if (data.success) {
-        toast.success(
-          enabled
-            ? "🌍 Commandes internationales activées !"
-            : "🔒 Commandes internationales désactivées !"
-        );
+        if (isNational) {
+          toast.success(
+            enabled
+              ? "🇩🇿 Commandes nationales (Algérie) activées !"
+              : "🔒 Commandes nationales (Algérie) bloquées temporairement !"
+          );
+        } else {
+          toast.success(
+            enabled
+              ? "🌍 Commandes internationales activées !"
+              : "🔒 Commandes internationales désactivées !"
+          );
+        }
       } else {
-        toast.error("Erreur lors de la mise à jour");
-        setIntlEnabled(!enabled);
+        toast.error(data.error || "Erreur lors de la mise à jour");
+        setEnabledFlag(!enabled);
       }
     } catch {
       toast.error("Erreur réseau");
-      setIntlEnabled(!enabled);
+      setEnabledFlag(!enabled);
     } finally {
-      setSavingIntl(false);
+      setSavingFlag(false);
     }
   }
 
@@ -207,69 +225,149 @@ export default function DeliverySettingsClient({
   return (
     <div className="max-w-6xl mx-auto space-y-6">
       
-      {/* ── 🌍 Commandes Internationales Toggle Switch Card ─────────────────── */}
-      <div className="bg-white border border-slate-200 shadow-sm rounded-2xl p-6 space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-700 flex items-center justify-center border border-indigo-150 shrink-0">
-              <Globe className="w-5 h-5" />
+      {/* ── 🚦 Activation / Blocage des Commandes (National & International) ── */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        {/* National (Algérie) Toggle Switch Card */}
+        <div className="bg-white border border-slate-200 shadow-sm rounded-2xl p-6 space-y-4">
+          <div className="flex items-start justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center border border-emerald-200 shrink-0">
+                <MapPin className="w-5 h-5" />
+              </div>
+              <div>
+                <h2 className="font-display text-base font-bold text-slate-900">
+                  Commandes Nationales (Algérie)
+                </h2>
+                <p className="text-slate-500 text-xs mt-0.5">
+                  Autoriser ou bloquer temporairement les commandes en Algérie (58 wilayas, DZD).
+                </p>
+              </div>
             </div>
-            <div>
-              <h2 className="font-display text-base font-bold text-slate-900">
-                Commandes Internationales & Devis (EUR)
-              </h2>
-              <p className="text-slate-500 text-xs mt-0.5">
-                Autoriser les clients de l'étranger à passer commande et demander un devis en EUR.
-              </p>
+
+            <div className="flex flex-col items-end gap-1.5 shrink-0">
+              <button
+                type="button"
+                role="switch"
+                aria-checked={natlEnabled}
+                aria-label="Activer ou bloquer les commandes nationales en Algérie"
+                disabled={savingNatl}
+                onClick={() => handleToggleRegionOrders("national", !natlEnabled)}
+                className={`relative inline-flex h-7 w-14 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none disabled:opacity-60 ${
+                  natlEnabled ? "bg-emerald-600" : "bg-red-500"
+                }`}
+              >
+                <span
+                  className={`pointer-events-none inline-block h-6 w-6 transform rounded-full bg-white shadow-md ring-0 transition duration-200 ease-in-out ${
+                    natlEnabled ? "translate-x-7" : "translate-x-0"
+                  }`}
+                />
+              </button>
+              <span className={`text-[11px] font-bold uppercase tracking-wider ${
+                natlEnabled ? "text-emerald-700" : "text-red-600"
+              }`}>
+                {natlEnabled ? "Ouvert" : "Bloqué"}
+              </span>
             </div>
           </div>
 
-          {/* Toggle Switch */}
-          <div className="flex items-center gap-3 self-end sm:self-auto">
-            <span className={`text-xs font-bold uppercase tracking-wider ${
-              intlEnabled ? "text-emerald-700" : "text-slate-400"
-            }`}>
-              {intlEnabled ? "Activé" : "Désactivé"}
-            </span>
-            <button
-              type="button"
-              disabled={savingIntl}
-              onClick={() => handleToggleInternational(!intlEnabled)}
-              className={`relative inline-flex h-7 w-14 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                intlEnabled ? "bg-emerald-600" : "bg-slate-300"
-              }`}
-            >
-              <span
-                className={`pointer-events-none inline-block h-6 w-6 transform rounded-full bg-white shadow-md ring-0 transition duration-200 ease-in-out ${
-                  intlEnabled ? "translate-x-7" : "translate-x-0"
-                }`}
-              />
-            </button>
+          <div className={`p-3.5 rounded-xl border text-xs font-medium flex items-center gap-2.5 transition-colors ${
+            natlEnabled
+              ? "bg-emerald-50/70 border-emerald-200 text-emerald-800"
+              : "bg-red-50/80 border-red-200 text-red-800"
+          }`}>
+            {natlEnabled ? (
+              <>
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>
+                  <strong>Actif :</strong> Les clients en Algérie (DZD) peuvent passer commande normalement.
+                </span>
+              </>
+            ) : (
+              <>
+                <XCircle className="w-4 h-4 text-red-600 shrink-0" />
+                <span>
+                  <strong>Bloqué :</strong> Aucune commande en Algérie (DZD) n&apos;est acceptée temporairement.
+                </span>
+              </>
+            )}
           </div>
         </div>
 
-        <div className={`p-3.5 rounded-xl border text-xs font-medium flex items-center gap-2.5 transition-colors ${
-          intlEnabled
-            ? "bg-emerald-50/70 border-emerald-200 text-emerald-800"
-            : "bg-amber-50/70 border-amber-200 text-amber-800"
-        }`}>
-          {intlEnabled ? (
-            <>
-              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-              <span>
-                <strong>Activé :</strong> Le sélecteur de région/devise (EUR) et le calcul automatique des frais de port internationaux sont disponibles sur la boutique.
+        {/* International (EUR) Toggle Switch Card */}
+        <div className="bg-white border border-slate-200 shadow-sm rounded-2xl p-6 space-y-4">
+          <div className="flex items-start justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-700 flex items-center justify-center border border-indigo-150 shrink-0">
+                <Globe className="w-5 h-5" />
+              </div>
+              <div>
+                <h2 className="font-display text-base font-bold text-slate-900">
+                  Commandes Internationales (EUR)
+                </h2>
+                <p className="text-slate-500 text-xs mt-0.5">
+                  Autoriser ou bloquer les commandes depuis l&apos;étranger et l&apos;affichage des prix en EUR.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-col items-end gap-1.5 shrink-0">
+              <button
+                type="button"
+                role="switch"
+                aria-checked={intlEnabled}
+                aria-label="Activer ou bloquer les commandes internationales"
+                disabled={savingIntl}
+                onClick={() => handleToggleRegionOrders("international", !intlEnabled)}
+                className={`relative inline-flex h-7 w-14 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none disabled:opacity-60 ${
+                  intlEnabled ? "bg-emerald-600" : "bg-red-500"
+                }`}
+              >
+                <span
+                  className={`pointer-events-none inline-block h-6 w-6 transform rounded-full bg-white shadow-md ring-0 transition duration-200 ease-in-out ${
+                    intlEnabled ? "translate-x-7" : "translate-x-0"
+                  }`}
+                />
+              </button>
+              <span className={`text-[11px] font-bold uppercase tracking-wider ${
+                intlEnabled ? "text-emerald-700" : "text-red-600"
+              }`}>
+                {intlEnabled ? "Ouvert" : "Bloqué"}
               </span>
-            </>
-          ) : (
-            <>
-              <XCircle className="w-4 h-4 text-amber-600 shrink-0" />
-              <span>
-                <strong>Désactivé :</strong> Toutes les options et prix en EUR sont masqués sur la boutique. Seules les commandes locales en Algérie (DZD) sont autorisées.
-              </span>
-            </>
-          )}
+            </div>
+          </div>
+
+          <div className={`p-3.5 rounded-xl border text-xs font-medium flex items-center gap-2.5 transition-colors ${
+            intlEnabled
+              ? "bg-emerald-50/70 border-emerald-200 text-emerald-800"
+              : "bg-red-50/80 border-red-200 text-red-800"
+          }`}>
+            {intlEnabled ? (
+              <>
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>
+                  <strong>Actif :</strong> Le sélecteur EUR et la livraison internationale sont ouverts sur la boutique.
+                </span>
+              </>
+            ) : (
+              <>
+                <XCircle className="w-4 h-4 text-red-600 shrink-0" />
+                <span>
+                  <strong>Bloqué :</strong> Les options/prix EUR et commandes internationales sont suspendus.
+                </span>
+              </>
+            )}
+          </div>
         </div>
       </div>
+
+      {!natlEnabled && !intlEnabled && (
+        <div className="bg-red-50 border border-red-300 text-red-900 rounded-2xl p-4 text-xs font-medium flex items-center gap-3">
+          <XCircle className="w-5 h-5 text-red-600 shrink-0" />
+          <span>
+            <strong>Attention :</strong> Les commandes <strong>Nationales ET Internationales</strong> sont toutes les deux bloquées. Le passage de commande sur la boutique est actuellement entièrement suspendu.
+          </span>
+        </div>
+      )}
 
       {/* ── 💱 Taux de Change Dynamique (EUR -> DZD) Card ─────────────────── */}
       <div className="bg-white border border-slate-200 shadow-sm rounded-2xl p-6 space-y-4">

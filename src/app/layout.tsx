@@ -78,7 +78,7 @@ export const viewport: Viewport = {
 
 import { RegionProvider } from "@/providers/region-provider";
 import { RegionModal } from "@/components/layout/region-modal";
-import { getInternationalOrdersEnabled, getEurExchangeRate } from "@/lib/settings";
+import { getInternationalOrdersEnabled, getNationalOrdersEnabled, getEurExchangeRate } from "@/lib/settings";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // ROOT LAYOUT — Intentionally does NOT call cookies() or auth().
@@ -97,8 +97,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const messages = await getMessages();
 
   // Safe: uses unstable_cache internally, does NOT call cookies()/headers()
-  const [isInternationalEnabled, eurExchangeRate] = await Promise.all([
+  const [isInternationalEnabled, isNationalEnabled, eurExchangeRate] = await Promise.all([
     getInternationalOrdersEnabled(),
+    getNationalOrdersEnabled(),
     getEurExchangeRate(),
   ]);
 
@@ -128,7 +129,12 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       >
         <NextIntlClientProvider messages={messages} locale={locale}>
           {/* initialRegion is null — RegionProvider reads document.cookie client-side */}
-          <RegionProvider initialRegion={null} isInternationalEnabled={isInternationalEnabled} eurExchangeRate={eurExchangeRate}>
+          <RegionProvider
+            initialRegion={null}
+            isInternationalEnabled={isInternationalEnabled}
+            isNationalEnabled={isNationalEnabled}
+            eurExchangeRate={eurExchangeRate}
+          >
             {/* No session prop — SessionProvider auto-fetches /api/auth/session client-side */}
             <Providers>
               {children}

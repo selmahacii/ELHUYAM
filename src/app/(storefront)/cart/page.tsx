@@ -17,9 +17,10 @@ export default function CartPage() {
   const t = useTranslations();
   const { status } = useSession();
   const { items, removeItem, updateQuantity, syncWithServer, subtotal } = useCartStore();
-  const { region, isInternationalEnabled } = useRegion();
+  const { region, isInternationalEnabled, isNationalEnabled } = useRegion();
 
-  const isInternational = isInternationalEnabled && region === "INTERNATIONAL";
+  const isInternational = isInternationalEnabled && (!isNationalEnabled || region === "INTERNATIONAL");
+  const ordersPaused = !isInternationalEnabled && !isNationalEnabled;
   const currency = isInternational ? "EUR" : "DZD";
 
   useEffect(() => {
@@ -158,19 +159,25 @@ export default function CartPage() {
               <p className="text-[10px] text-brand-400 mt-1 tracking-wider">Taxes included</p>
             </div>
 
-            <Link href="/checkout" className="block">
-              <Button
-                variant="luxury"
-                size="lg"
-                className="w-full relative overflow-hidden group py-4 transition-all duration-300 ease-out border border-black hover:bg-white hover:text-black tracking-[0.25em] text-xs font-semibold"
-              >
-                <span className="relative z-10 flex items-center justify-center gap-2">
-                  <span className="text-soft-gold text-xs transition-colors group-hover:text-black"></span>
-                  {t("cart.checkout")}
-                  <span className="text-soft-gold text-xs transition-colors group-hover:text-black"></span>
-                </span>
-              </Button>
-            </Link>
+            {ordersPaused ? (
+              <div className="p-3 bg-amber-50 border border-amber-200 text-amber-800 text-xs text-center font-medium">
+                Orders are temporarily paused. Please check back soon.
+              </div>
+            ) : (
+              <Link href="/checkout" className="block">
+                <Button
+                  variant="luxury"
+                  size="lg"
+                  className="w-full relative overflow-hidden group py-4 transition-all duration-300 ease-out border border-black hover:bg-white hover:text-black tracking-[0.25em] text-xs font-semibold"
+                >
+                  <span className="relative z-10 flex items-center justify-center gap-2">
+                    <span className="text-soft-gold text-xs transition-colors group-hover:text-black"></span>
+                    {t("cart.checkout")}
+                    <span className="text-soft-gold text-xs transition-colors group-hover:text-black"></span>
+                  </span>
+                </Button>
+              </Link>
+            )}
 
             <Link href="/shop" className="block text-center text-[10px] uppercase tracking-[0.2em] text-brand-400 hover:text-soft-gold transition-colors pt-1">
               {t("cart.continueShopping")}

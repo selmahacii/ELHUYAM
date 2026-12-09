@@ -11,6 +11,7 @@ interface RegionContextType {
   isRegionModalOpen: boolean;
   setRegionModalOpen: (open: boolean) => void;
   isInternationalEnabled: boolean;
+  isNationalEnabled: boolean;
   eurExchangeRate: number;
 }
 
@@ -29,16 +30,24 @@ export function RegionProvider({
   children,
   initialRegion,
   isInternationalEnabled = true,
+  isNationalEnabled = true,
   eurExchangeRate = 270,
 }: {
   children: React.ReactNode;
   initialRegion: Region;
   isInternationalEnabled?: boolean;
+  isNationalEnabled?: boolean;
   eurExchangeRate?: number;
 }) {
-  // Start with the server-provided initialRegion (may be null if Root Layout
-  // no longer reads cookies — the client-side effect below will hydrate it).
-  const activeInitialRegion = isInternationalEnabled ? initialRegion : "ALGERIA";
+  // Force active region when only one channel is enabled
+  const forcedRegion: Region =
+    !isInternationalEnabled && isNationalEnabled
+      ? "ALGERIA"
+      : !isNationalEnabled && isInternationalEnabled
+      ? "INTERNATIONAL"
+      : null;
+
+  const activeInitialRegion = forcedRegion ?? initialRegion;
   const [region, setRegionState] = useState<Region>(activeInitialRegion);
   const [isRegionModalOpen, setRegionModalOpen] = useState<boolean>(false);
   const router = useRouter();
@@ -48,8 +57,17 @@ export function RegionProvider({
   // by opting the entire route tree out of caching). We read the cookie here
   // instead, after hydration, with no performance impact.
   useEffect(() => {
+    if (!isNationalEnabled && !isInternationalEnabled) {
+      setRegionModalOpen(false);
+      return;
+    }
     if (!isInternationalEnabled) {
       setRegionState("ALGERIA");
+      setRegionModalOpen(false);
+      return;
+    }
+    if (!isNationalEnabled) {
+      setRegionState("INTERNATIONAL");
       setRegionModalOpen(false);
       return;
     }
@@ -63,11 +81,14 @@ export function RegionProvider({
     setRegionState(parsed);
     // Show the region modal only if no region is set yet
     setRegionModalOpen(!parsed);
-  }, [isInternationalEnabled]);
+  }, [isInternationalEnabled, isNationalEnabled]);
 
   const setRegion = (newRegion: Region) => {
     if (!isInternationalEnabled && newRegion === "INTERNATIONAL") {
       newRegion = "ALGERIA";
+    }
+    if (!isNationalEnabled && newRegion === "ALGERIA") {
+      newRegion = "INTERNATIONAL";
     }
 
     setRegionState(newRegion);
@@ -88,14 +109,24 @@ export function RegionProvider({
     }
   };
 
+  const effectiveRegion: Region =
+    !isInternationalEnabled && isNationalEnabled
+      ? "ALGERIA"
+      : !isNationalEnabled && isInternationalEnabled
+      ? "INTERNATIONAL"
+      : region;
+
+  const canSwitchRegions = isNationalEnabled && isInternationalEnabled;
+
   return (
     <RegionContext.Provider
       value={{
-        region: isInternationalEnabled ? region : "ALGERIA",
+        region: effectiveRegion,
         setRegion,
-        isRegionModalOpen: isInternationalEnabled ? isRegionModalOpen : false,
+        isRegionModalOpen: canSwitchRegions ? isRegionModalOpen : false,
         setRegionModalOpen,
         isInternationalEnabled,
+        isNationalEnabled,
         eurExchangeRate: eurExchangeRate || 270,
       }}
     >

@@ -130,7 +130,7 @@ export default function CheckoutPage() {
   const { data: session, status } = useSession();
   const router = useRouter();
   const { items, subtotal, clearCart } = useCartStore();
-  const { region, isInternationalEnabled, eurExchangeRate } = useRegion();
+  const { region, isInternationalEnabled, isNationalEnabled, eurExchangeRate } = useRegion();
   const [placing, setPlacing] = useState(false);
   const [couponCode, setCouponCode] = useState("");
   const [couponDiscount, setCouponDiscount] = useState(0);
@@ -142,7 +142,8 @@ export default function CheckoutPage() {
   const tCart = useTranslations("cart");
   const tCommon = useTranslations("common");
 
-  const regionIsInternational = isInternationalEnabled && region === "INTERNATIONAL";
+  const canSwitchDestination = isNationalEnabled && isInternationalEnabled;
+  const regionIsInternational = isInternationalEnabled && (!isNationalEnabled || region === "INTERNATIONAL");
 
   const {
     register,
@@ -156,8 +157,17 @@ export default function CheckoutPage() {
     defaultValues: { paymentMethod: "cod", deliveryType: "DOMICILE", isInternational: regionIsInternational },
   });
 
+  useEffect(() => {
+    if (!isNationalEnabled && isInternationalEnabled) {
+      setValue("isInternational", true);
+    } else if (isNationalEnabled && !isInternationalEnabled) {
+      setValue("isInternational", false);
+      setValue("country", undefined);
+    }
+  }, [isNationalEnabled, isInternationalEnabled, setValue]);
+
   const isInternationalRaw = watch("isInternational");
-  const isInternational = isInternationalEnabled && isInternationalRaw;
+  const isInternational = isInternationalEnabled && (!isNationalEnabled || isInternationalRaw);
   const currency = isInternational ? "EUR" : "DZD";
   const sub = subtotal(isInternational);
   const selectedWilaya = watch("wilayaCode");
@@ -281,10 +291,11 @@ export default function CheckoutPage() {
     if (data.isInternational && !data.country) { toast.error("Please select your destination country"); return; }
     setPlacing(true);
     try {
+      const resolvedIsInternational = isInternationalEnabled && (!isNationalEnabled || data.isInternational);
       let resolvedStreet = data.street;
       let resolvedCity = data.city;
 
-      if (!data.isInternational) {
+      if (!resolvedIsInternational) {
         if (data.deliveryType === "DOMICILE") {
           resolvedCity = data.commune === "AUTRE" ? data.customCommune : data.commune;
         } else if (data.deliveryType === "STOPDESK") {
@@ -302,10 +313,10 @@ export default function CheckoutPage() {
           lastName: data.lastName,
           phone: data.phone,
           email: data.email,
-          isInternational: data.isInternational,
-          country: data.country,
-          wilayaCode: data.isInternational ? undefined : data.wilayaCode,
-          deliveryType: data.isInternational ? undefined : data.deliveryType,
+          isInternational: resolvedIsInternational,
+          country: resolvedIsInternational ? data.country : undefined,
+          wilayaCode: resolvedIsInternational ? undefined : data.wilayaCode,
+          deliveryType: resolvedIsInternational ? undefined : data.deliveryType,
           street: resolvedStreet,
           city: resolvedCity,
           paymentMethod: data.paymentMethod,
@@ -362,6 +373,28 @@ export default function CheckoutPage() {
     );
   }
 
+  if (!isNationalEnabled && !isInternationalEnabled) {
+    return (
+      <div className="max-w-xl mx-auto px-4 py-24 text-center space-y-5">
+        <div className="mx-auto w-14 h-14 rounded-2xl bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-700">
+          <AlertTriangle className="w-7 h-7" />
+        </div>
+        <h1 className="font-display text-3xl text-black">Orders Temporarily Paused</h1>
+        <p className="text-neutral-600 text-sm leading-relaxed">
+          Both national (Algeria) and international orders are temporarily unavailable. Please check back shortly or contact us for assistance.
+        </p>
+        <div className="flex flex-col sm:flex-row gap-3 justify-center pt-2">
+          <Link href="/shop" className="inline-flex items-center justify-center bg-black text-white px-6 py-3 text-xs uppercase tracking-widest hover:bg-neutral-900 transition-colors">
+            {tCart("continueShopping")}
+          </Link>
+          <Link href="/contact" className="inline-flex items-center justify-center border border-neutral-300 text-black px-6 py-3 text-xs uppercase tracking-widest hover:border-black transition-colors">
+            Contact Us
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
       {isInternationalEnabled && showInternationalModal && (
@@ -399,8 +432,8 @@ export default function CheckoutPage() {
       <form onSubmit={handleSubmit(onSubmit, onFormError)} className="grid grid-cols-1 lg:grid-cols-3 gap-12">
         {/* LEFT: Form */}
         <div className="lg:col-span-2 space-y-8">
-          {/* Destination Type Toggle (Only if International is Enabled by Admin) */}
-          {isInternationalEnabled && (
+          {/* Destination Type Toggle (Only when BOTH National & International are enabled) */}
+          {canSwitchDestination && (
             <div className="flex bg-neutral-100 p-1 border border-neutral-200 rounded-xl text-xs">
               <button
                 type="button"
@@ -430,6 +463,12 @@ export default function CheckoutPage() {
               >
                 🌍 International Delivery
               </button>
+            </div>
+          )}
+
+          {!isNationalEnabled && isInternationalEnabled && (
+            <div className="bg-neutral-50 border border-neutral-200 rounded-xl px-4 py-3 text-xs text-neutral-700 font-medium">
+              🌍 <strong>International Delivery (EUR)</strong> — National orders in Algeria are temporarily paused.
             </div>
           )}
 

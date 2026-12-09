@@ -1,41 +1,55 @@
 import { db } from "@/lib/db";
-
 import { unstable_cache, revalidateTag, revalidatePath } from "next/cache";
 
-const getCachedSetting = unstable_cache(
-  async () => {
-    try {
-      const setting = await db.setting.findUnique({
-        where: { key: "international_orders_enabled" },
-      });
-      if (!setting) return true;
-      return setting.value === "true";
-    } catch (error) {
-      console.error("Failed to read international_orders_enabled setting:", error);
-      return true;
-    }
-  },
-  ["international_orders_enabled"],
-  { revalidate: 86400, tags: ["settings"] }
-);
-
-export async function getInternationalOrdersEnabled(): Promise<boolean> {
-  return getCachedSetting();
+function getCachedBoolSetting(key: string, defaultValue: boolean) {
+  return unstable_cache(
+    async () => {
+      try {
+        const setting = await db.setting.findUnique({ where: { key } });
+        if (!setting) return defaultValue;
+        return setting.value === "true";
+      } catch (error) {
+        console.error(`Failed to read ${key} setting:`, error);
+        return defaultValue;
+      }
+    },
+    [key],
+    { revalidate: 86400, tags: ["settings"] }
+  );
 }
 
-export async function setInternationalOrdersEnabled(enabled: boolean): Promise<void> {
+async function setBoolSetting(key: string, enabled: boolean): Promise<void> {
   await db.setting.upsert({
-    where: { key: "international_orders_enabled" },
+    where: { key },
     update: { value: enabled ? "true" : "false" },
-    create: {
-      key: "international_orders_enabled",
-      value: enabled ? "true" : "false",
-    },
+    create: { key, value: enabled ? "true" : "false" },
   });
   try {
     revalidateTag("settings", "default");
+    revalidatePath("/", "layout");
+    revalidatePath("/checkout");
+    revalidatePath("/cart");
     revalidatePath("/admin/settings/delivery");
   } catch {}
+}
+
+const getCachedInternationalOrders = getCachedBoolSetting("international_orders_enabled", true);
+const getCachedNationalOrders = getCachedBoolSetting("national_orders_enabled", true);
+
+export async function getInternationalOrdersEnabled(): Promise<boolean> {
+  return getCachedInternationalOrders();
+}
+
+export async function setInternationalOrdersEnabled(enabled: boolean): Promise<void> {
+  return setBoolSetting("international_orders_enabled", enabled);
+}
+
+export async function getNationalOrdersEnabled(): Promise<boolean> {
+  return getCachedNationalOrders();
+}
+
+export async function setNationalOrdersEnabled(enabled: boolean): Promise<void> {
+  return setBoolSetting("national_orders_enabled", enabled);
 }
 
 const getCachedExchangeRate = unstable_cache(

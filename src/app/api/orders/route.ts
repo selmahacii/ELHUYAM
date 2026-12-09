@@ -8,7 +8,7 @@ import { sendOrderConfirmationEmail } from "@/lib/email";
 import { auth } from "@/auth";
 import { getShippingCost, getWilayaByCode } from "@/lib/wilayas";
 import { getInternationalShippingFeeEUR } from "@/lib/international-shipping";
-import { getEurExchangeRate } from "@/lib/settings";
+import { getEurExchangeRate, getInternationalOrdersEnabled, getNationalOrdersEnabled } from "@/lib/settings";
 import { rateLimit, getClientIp } from "@/lib/rate-limit";
 import { revalidateTag, revalidatePath } from "next/cache";
 
@@ -33,6 +33,21 @@ export async function POST(req: NextRequest) {
       street, city, couponCode, paymentMethod, notes,
       isInternational, country,
     } = parsed.data;
+
+    // Enforce admin regional order availability (cached via unstable_cache — 0 extra Vercel DB/CPU hit)
+    const [nationalEnabled, internationalEnabled] = await Promise.all([
+      getNationalOrdersEnabled(),
+      getInternationalOrdersEnabled(),
+    ]);
+    if (!nationalEnabled && !internationalEnabled) {
+      return errorResponse("Les commandes sont temporairement suspendues. Veuillez réessayer plus tard.", 403);
+    }
+    if (isInternational && !internationalEnabled) {
+      return errorResponse("Les commandes internationales sont temporairement désactivées.", 403);
+    }
+    if (!isInternational && !nationalEnabled) {
+      return errorResponse("Les commandes nationales en Algérie sont temporairement suspendues.", 403);
+    }
 
     // Validate and standardize phone number
     const phoneValidation = validatePhoneNumber(rawPhone, isInternational);
