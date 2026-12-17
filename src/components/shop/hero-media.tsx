@@ -13,7 +13,7 @@ interface HeroMediaProps {
 /**
  * Renders ONLY the media matching the active viewport (mobile < 1024px OR desktop >= 1024px),
  * preventing desktop browsers from downloading hidden mobile videos (and vice versa).
- * Uses lightweight WebP poster (/hero-poster.webp, ~37KB) and preload="metadata".
+ * Keeps /hero-mobile.png as poster & default image so the visual never changes.
  */
 export function HeroMedia({
   desktopMedia,
@@ -34,7 +34,7 @@ export function HeroMedia({
   if (viewport === "unknown") {
     return (
       <Image
-        src="/hero-poster.webp"
+        src={!isDesktopVideo ? desktopMedia : "/hero-mobile.png"}
         alt="EL HUYAM"
         fill
         priority
@@ -56,7 +56,7 @@ export function HeroMedia({
         muted
         playsInline
         preload="metadata"
-        poster="/hero-poster.webp"
+        poster="/hero-mobile.png"
         className="w-full h-full object-cover opacity-100"
       >
         <source src={activeMedia} type="video/mp4" />

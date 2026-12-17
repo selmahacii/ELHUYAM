@@ -63,7 +63,7 @@ const getHeroSettingsCached = unstable_cache(
 async function HeroSection() {
   const { desktopValue: rawDesktop, mobileValue: rawMobile } = await getHeroSettingsCached();
 
-  const desktopMedia = (rawDesktop && !rawDesktop.includes("v1785421463")) ? rawDesktop : "/hero-poster.webp";
+  const desktopMedia = (rawDesktop && !rawDesktop.includes("v1785421463")) ? rawDesktop : "/hero-mobile.png";
   const mobileMedia = (rawMobile && !rawMobile.includes("v1785421463")) ? rawMobile : "/hero.mp4";
 
   const isDesktopVideo = ["mp4", "mov", "webm", "ogg", "quicktime"].includes(
