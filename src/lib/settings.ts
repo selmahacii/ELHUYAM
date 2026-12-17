@@ -30,6 +30,7 @@ async function setBoolSetting(key: string, enabled: boolean): Promise<void> {
     revalidatePath("/checkout");
     revalidatePath("/cart");
     revalidatePath("/admin/settings/delivery");
+    revalidatePath("/admin/orders");
   } catch {}
 }
 
@@ -87,5 +88,6 @@ export async function setEurExchangeRate(rate: number): Promise<void> {
     revalidateTag("settings", "default");
     revalidatePath("/admin/products");
     revalidatePath("/admin/settings/delivery");
+    revalidatePath("/admin/orders");
   } catch {}
 }

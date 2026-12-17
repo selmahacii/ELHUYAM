@@ -24,7 +24,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { calculateInternationalShipping } from "@/lib/international-shipping";
-import { COUNTRIES } from "@/lib/countries";
+import { INTERNATIONAL_COUNTRIES } from "@/lib/countries";
 
 interface Props {
   initialConfigured: boolean;
@@ -469,7 +469,7 @@ export default function DeliverySettingsClient({
                 onChange={(e) => setSimCountry(e.target.value)}
                 className="w-full border border-slate-200 rounded-lg px-3 py-2 text-xs font-semibold text-slate-800 bg-white focus:outline-none focus:border-amber-600 h-9"
               >
-                {COUNTRIES.map((c) => (
+                {INTERNATIONAL_COUNTRIES.map((c) => (
                   <option key={c.name} value={c.name}>
                     {c.name}
                   </option>

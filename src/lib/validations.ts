@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isAlgeriaCountry } from "./countries";
 
 // ─── Auth ──────────────────────────────────────────────────────────────────────
 
@@ -241,6 +242,12 @@ export const checkoutSchema = z.object({
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         message: "Veuillez sélectionner le pays de destination.",
+        path: ["country"],
+      });
+    } else if (isAlgeriaCountry(data.country)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "L'Algérie relève de la livraison nationale et ne peut pas être sélectionnée en livraison internationale.",
         path: ["country"],
       });
     }

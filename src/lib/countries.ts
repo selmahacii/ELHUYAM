@@ -194,3 +194,25 @@ export const COUNTRIES: Country[] = [
   { name: "Zambie", code: "+260" },
   { name: "Zimbabwe", code: "+263" }
 ].sort((a, b) => a.name.localeCompare(b.name, 'fr'));
+
+/** International destination countries only (excludes Algeria, which uses national shipping). */
+export const INTERNATIONAL_COUNTRIES: Country[] = COUNTRIES.filter(
+  (c) => c.name !== "Algérie"
+);
+
+/** Returns true if a country input refers to Algeria (DZ). */
+export function isAlgeriaCountry(country?: string | null): boolean {
+  if (!country) return false;
+  const normalized = country
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+  return (
+    normalized === "algerie" ||
+    normalized === "algeria" ||
+    normalized === "dz" ||
+    normalized === "الجزائر"
+  );
+}
+

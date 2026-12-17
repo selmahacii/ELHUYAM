@@ -7,6 +7,8 @@ import nextDynamic from "next/dynamic";
 const ManualOrderModal = nextDynamic(() => import("./manual-order-modal"));
 import { auth } from "@/auth";
 import OrderRow from "./order-row";
+import OrderChannelToggles from "./order-channel-toggles";
+import { getNationalOrdersEnabled, getInternationalOrdersEnabled } from "@/lib/settings";
 import { 
   Package, 
   Search, 
@@ -51,7 +53,7 @@ export default async function AdminOrdersPage({ searchParams }: SearchParams) {
     } : {}),
   };
 
-  const [orders, total, statusCounts, totalRevenueResult] = await Promise.all([
+  const [orders, total, statusCounts, totalRevenueResult, nationalEnabled, internationalEnabled] = await Promise.all([
     db.order.findMany({
       where,
       include: {
@@ -83,6 +85,8 @@ export default async function AdminOrdersPage({ searchParams }: SearchParams) {
       where: { ...where, status: "DELIVERED", isInternational: false },
       _sum: { totalAmount: true },
     }),
+    getNationalOrdersEnabled(),
+    getInternationalOrdersEnabled(),
   ]);
 
   const [
@@ -155,6 +159,14 @@ export default async function AdminOrdersPage({ searchParams }: SearchParams) {
           <ManualOrderModal />
         </div>
       </div>
+
+      {/* ── Regional Order Channels (Admin Only) ──────────────────────────────── */}
+      {role === "ADMIN" && (
+        <OrderChannelToggles
+          initialNationalEnabled={nationalEnabled}
+          initialInternationalEnabled={internationalEnabled}
+        />
+      )}
 
       {/* ── Order Metrics Cards Row ───────────────────────────────────────────── */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">

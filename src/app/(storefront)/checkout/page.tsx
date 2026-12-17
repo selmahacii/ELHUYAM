@@ -10,7 +10,7 @@ import { useCartStore } from "@/stores/cart-store";
 import { formatPrice, getOptimizedImageUrl } from "@/lib/utils";
 import { getThumbnail } from "@/lib/cloudinary";
 import { WILAYAS, getShippingCost } from "@/lib/wilayas";
-import { COUNTRIES } from "@/lib/countries";
+import { INTERNATIONAL_COUNTRIES, isAlgeriaCountry } from "@/lib/countries";
 import { COMMUNES } from "@/lib/communes";
 import { BUREAUX, formatBureauLabel } from "@/lib/bureaux";
 import { useRegion } from "@/providers/region-provider";
@@ -55,6 +55,12 @@ const checkoutSchema = z.object({
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         message: "Veuillez sélectionner le pays de destination",
+        path: ["country"],
+      });
+    } else if (isAlgeriaCountry(data.country)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "L'Algérie relève de la livraison nationale uniquement",
         path: ["country"],
       });
     }
@@ -220,7 +226,7 @@ export default function CheckoutPage() {
 
         if (detectedIntl && !isInternational) {
           setValue("isInternational", true);
-          const matchedCountry = COUNTRIES.find(
+          const matchedCountry = INTERNATIONAL_COUNTRIES.find(
             (c) => p.startsWith(c.code) || p.startsWith(c.code.replace("+", "00")) || p.startsWith(c.code.replace("+", ""))
           );
           if (matchedCountry) {
@@ -233,7 +239,7 @@ export default function CheckoutPage() {
 
   useEffect(() => {
     if (selectedCountry) {
-      const countryObj = COUNTRIES.find((c) => c.name === selectedCountry);
+      const countryObj = INTERNATIONAL_COUNTRIES.find((c) => c.name === selectedCountry);
       if (countryObj) {
         const code = countryObj.code;
         const currentPhone = getValues("phone") || "";
@@ -241,7 +247,7 @@ export default function CheckoutPage() {
           const cleanPhone = currentPhone.replace(/^0+/, "");
           setValue("phone", `${code} ${cleanPhone}`);
         } else {
-          const oldCountry = COUNTRIES.find((c) => currentPhone.startsWith(c.code));
+          const oldCountry = INTERNATIONAL_COUNTRIES.find((c) => currentPhone.startsWith(c.code));
           if (oldCountry && oldCountry.code !== code) {
             setValue("phone", currentPhone.replace(oldCountry.code, code));
           } else if (!oldCountry) {
@@ -289,9 +295,20 @@ export default function CheckoutPage() {
     if (items.length === 0) { toast.error(t("emptyCart")); return; }
     if (!data.isInternational && !data.wilayaCode) { toast.error("Please select your wilaya"); return; }
     if (data.isInternational && !data.country) { toast.error("Please select your destination country"); return; }
+    const resolvedIsInternational = isInternationalEnabled && (!isNationalEnabled || data.isInternational);
+    if (resolvedIsInternational && !isNationalEnabled) {
+      const cleanedPhone = cleanPhoneNumber(data.phone);
+      if (
+        isAlgeriaCountry(data.country) ||
+        /^(\+213|00213|213)/.test(cleanedPhone) ||
+        /^0[567]\d{8}$/.test(cleanedPhone)
+      ) {
+        toast.error("National orders in Algeria are temporarily paused.");
+        return;
+      }
+    }
     setPlacing(true);
     try {
-      const resolvedIsInternational = isInternationalEnabled && (!isNationalEnabled || data.isInternational);
       let resolvedStreet = data.street;
       let resolvedCity = data.city;
 
@@ -598,7 +615,7 @@ export default function CheckoutPage() {
                     className={inputCls}
                   >
                     <option value="">Select a country</option>
-                    {COUNTRIES.map((c) => (
+                    {INTERNATIONAL_COUNTRIES.map((c) => (
                       <option key={c.name} value={c.name}>{c.name}</option>
                     ))}
                   </select>

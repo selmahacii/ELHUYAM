@@ -9,6 +9,7 @@ import { auth } from "@/auth";
 import { getShippingCost, getWilayaByCode } from "@/lib/wilayas";
 import { getInternationalShippingFeeEUR } from "@/lib/international-shipping";
 import { getEurExchangeRate, getInternationalOrdersEnabled, getNationalOrdersEnabled } from "@/lib/settings";
+import { isAlgeriaCountry } from "@/lib/countries";
 import { rateLimit, getClientIp } from "@/lib/rate-limit";
 import { revalidateTag, revalidatePath } from "next/cache";
 
@@ -47,6 +48,23 @@ export async function POST(req: NextRequest) {
     }
     if (!isInternational && !nationalEnabled) {
       return errorResponse("Les commandes nationales en Algérie sont temporairement suspendues.", 403);
+    }
+    if (isInternational && isAlgeriaCountry(country)) {
+      return errorResponse(
+        !nationalEnabled
+          ? "Les commandes nationales en Algérie sont temporairement suspendues."
+          : "Veuillez sélectionner la livraison nationale pour commander en Algérie.",
+        !nationalEnabled ? 403 : 400
+      );
+    }
+    if (isInternational && !nationalEnabled) {
+      const cleaned = cleanPhoneNumber(rawPhone);
+      if (/^(\+213|00213|213)/.test(cleaned) || /^0[567]\d{8}$/.test(cleaned)) {
+        return errorResponse(
+          "Les commandes nationales en Algérie sont temporairement suspendues (numéro +213 non accepté lorsque l'Algérie est désactivée).",
+          403
+        );
+      }
     }
 
     // Validate and standardize phone number

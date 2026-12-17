@@ -38,7 +38,7 @@ const adminGroups = [
     title: "Settings",
     items: [
       { href: "/admin/users", label: "Staff Members", icon: Shield },
-      { href: "/admin/settings/delivery", label: "Shipping Fees", icon: Truck },
+      { href: "/admin/settings/delivery", label: "Orders & Shipping", icon: Truck },
       { href: "/admin/settings/hero", label: "Hero Design", icon: Settings },
       { href: "/admin/settings/footer", label: "Footer Info", icon: Settings },
     ]

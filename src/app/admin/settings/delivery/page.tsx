@@ -8,6 +8,7 @@ import {
 } from "@/lib/settings";
 import DeliverySettingsClient from "./delivery-settings-client";
 
+export const dynamic = "force-dynamic";
 export const metadata = { title: "Livraison & Commandes — Admin" };
 
 export default async function DeliverySettingsPage() {
