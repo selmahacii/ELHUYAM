@@ -20,6 +20,7 @@ interface OrderSummary {
   status: string;
   createdAt: string;
   totalAmount: number;
+  isInternational?: boolean;
   items: { quantity: number }[];
 }
 
@@ -202,7 +203,9 @@ export default function AccountPage() {
                           <p className="text-xs text-brand-400 mt-0.5">{formatDate(order.createdAt)}</p>
                         </div>
                         <div className="flex items-center gap-4">
-                          <span className="text-sm font-semibold text-brand-900">{formatPrice(order.totalAmount)}</span>
+                          <span className="text-sm font-semibold text-brand-900">
+                            {formatPrice(order.totalAmount, order.isInternational ? "EUR" : "DZD")}
+                          </span>
                           <Badge variant={ORDER_STATUS_BADGE[order.status] ?? "secondary"}>
                             {order.status.replace(/_/g, " ")}
                           </Badge>
@@ -285,7 +288,9 @@ function OrdersTab() {
                   </p>
                 </div>
                 <div className="text-right">
-                  <p className="font-semibold text-brand-900">{formatPrice(order.totalAmount)}</p>
+                  <p className="font-semibold text-brand-900">
+                    {formatPrice(order.totalAmount, order.isInternational ? "EUR" : "DZD")}
+                  </p>
                   <Badge className="mt-2" variant={ORDER_STATUS_BADGE[order.status] ?? "secondary"}>
                     {tStatus(order.status as keyof typeof ORDER_STATUS_BADGE)}
                   </Badge>

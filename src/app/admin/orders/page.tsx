@@ -80,7 +80,7 @@ export default async function AdminOrdersPage({ searchParams }: SearchParams) {
       )
     ),
     db.order.aggregate({
-      where: { ...where, status: "DELIVERED" },
+      where: { ...where, status: "DELIVERED", isInternational: false },
       _sum: { totalAmount: true },
     }),
   ]);

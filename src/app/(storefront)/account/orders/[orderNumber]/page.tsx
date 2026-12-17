@@ -32,6 +32,7 @@ export default async function OrderDetailPage({ params }: Props) {
 
   const t = await getTranslations("orderDetail");
   const tStatus = await getTranslations("orderStatus");
+  const cur = order.isInternational ? "EUR" : "DZD";
 
   const currentStepIndex = order.status === "CANCELLED" || order.status === "REFUNDED"
     ? -1
@@ -201,7 +202,7 @@ export default async function OrderDetailPage({ params }: Props) {
                     </p>
                   </div>
                   <p className="font-display text-sm font-medium text-black shrink-0 pl-4">
-                    {formatPrice(item.price * item.quantity)}
+                    {formatPrice(item.price * item.quantity, cur)}
                   </p>
                 </div>
               ))}
@@ -254,23 +255,23 @@ export default async function OrderDetailPage({ params }: Props) {
             <div className="text-xs sm:text-sm space-y-4">
               <div className="flex justify-between text-brand-700">
                 <span className="uppercase tracking-wider">{t("subtotal")}</span>
-                <span className="font-medium text-black">{formatPrice(order.subtotal)}</span>
+                <span className="font-medium text-black">{formatPrice(order.subtotal, cur)}</span>
               </div>
               <div className="flex justify-between text-brand-700">
                 <span className="uppercase tracking-wider">{t("shipping")}</span>
                 <span className="font-medium text-black">
-                  {order.shippingFee === 0 ? t("free") : formatPrice(order.shippingFee)}
+                  {order.shippingFee === 0 ? t("free") : formatPrice(order.shippingFee, cur)}
                 </span>
               </div>
               {order.discount > 0 && (
                 <div className="flex justify-between text-emerald-700 bg-emerald-50/50 py-1.5 px-3">
                   <span className="uppercase tracking-wider font-medium">{t("discount")}</span>
-                  <span className="font-semibold">-{formatPrice(order.discount)}</span>
+                  <span className="font-semibold">-{formatPrice(order.discount, cur)}</span>
                 </div>
               )}
               <div className="flex justify-between font-display text-base text-black border-t border-brand-100/60 pt-4 mt-2">
                 <span className="uppercase font-medium tracking-widest">{t("total")}</span>
-                <span className="font-semibold text-black">{formatPrice(order.totalAmount)}</span>
+                <span className="font-semibold text-black">{formatPrice(order.totalAmount, cur)}</span>
               </div>
             </div>
           </div>

@@ -52,8 +52,8 @@ const getCachedDashboardAggregates = (period: string) => unstable_cache(
       wilayaData,
       deliveryTypeData,
     ] = await Promise.all([
-      db.order.aggregate({ where: { createdAt: { gte: currentFrom }, paymentStatus: "PAID" }, _sum: { totalAmount: true } }),
-      db.order.aggregate({ where: { createdAt: { gte: previousFrom, lt: currentFrom }, paymentStatus: "PAID" }, _sum: { totalAmount: true } }),
+      db.order.aggregate({ where: { createdAt: { gte: currentFrom }, paymentStatus: "PAID", isInternational: false }, _sum: { totalAmount: true } }),
+      db.order.aggregate({ where: { createdAt: { gte: previousFrom, lt: currentFrom }, paymentStatus: "PAID", isInternational: false }, _sum: { totalAmount: true } }),
       db.order.count({ where: { createdAt: { gte: currentFrom } } }),
       db.order.count({ where: { createdAt: { gte: previousFrom, lt: currentFrom } } }),
       db.user.count({ where: { role: "CUSTOMER", createdAt: { gte: currentFrom } } }),
@@ -72,14 +72,14 @@ const getCachedDashboardAggregates = (period: string) => unstable_cache(
         take: 5,
       }),
       db.order.aggregate({
-        where: { createdAt: { gte: currentFrom }, status: { in: ["SHIPPED", "OUT_FOR_DELIVERY"] }, paymentStatus: "PENDING" },
+        where: { createdAt: { gte: currentFrom }, status: { in: ["SHIPPED", "OUT_FOR_DELIVERY"] }, paymentStatus: "PENDING", isInternational: false },
         _sum: { totalAmount: true }
       }),
       db.review.count({ where: { status: "PENDING" } }),
       db.publicReview.count({ where: { status: "PENDING" } }),
       db.order.groupBy({
         by: ["wilayaCode"],
-        where: { createdAt: { gte: currentFrom } },
+        where: { createdAt: { gte: currentFrom }, isInternational: false, wilayaCode: { not: null } },
         _count: { id: true },
         _sum: { totalAmount: true },
         orderBy: { _count: { id: "desc" } },
@@ -465,8 +465,13 @@ export default async function AdminDashboard({ searchParams }: SearchParams) {
                           )}
                         </td>
                         {/* Price Amount */}
-                        <td className="px-5 py-3.5 font-bold text-slate-950 text-xs sm:text-sm font-mono">
-                          {formatPrice(order.totalAmount)}
+                        <td className="px-5 py-3.5 font-bold text-slate-950 text-xs sm:text-sm font-mono whitespace-nowrap">
+                          {formatPrice(order.totalAmount, order.isInternational ? "EUR" : "DZD")}
+                          {order.isInternational && (
+                            <span className="ml-1.5 inline-block text-[9px] font-sans font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-sky-50 text-sky-700 border border-sky-200">
+                              EUR
+                            </span>
+                          )}
                         </td>
                         {/* Status badge */}
                         <td className="px-5 py-3.5">

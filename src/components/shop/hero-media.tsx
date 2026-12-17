@@ -34,7 +34,7 @@ export function HeroMedia({
   if (viewport === "unknown") {
     return (
       <Image
-        src={!isDesktopVideo ? desktopMedia : "/hero-mobile.png"}
+        src={!isDesktopVideo ? desktopMedia : "/hero-horse.webp"}
         alt="EL HUYAM"
         fill
         priority
@@ -56,7 +56,7 @@ export function HeroMedia({
         muted
         playsInline
         preload="metadata"
-        poster="/hero-mobile.png"
+        poster="/hero-horse.webp"
         className="w-full h-full object-cover opacity-100"
       >
         <source src={activeMedia} type="video/mp4" />

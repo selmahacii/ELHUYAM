@@ -24,17 +24,17 @@ export async function GET(req: NextRequest) {
       orderStatusBreakdown,
       recentOrders,
     ] = await Promise.all([
-      // Daily revenue for chart
+      // Daily revenue for chart (national DZD)
       db.order.groupBy({
         by: ["createdAt"],
-        where: { createdAt: { gte: from }, paymentStatus: "PAID" },
+        where: { createdAt: { gte: from }, paymentStatus: "PAID", isInternational: false },
         _sum: { totalAmount: true },
         _count: { id: true },
       }),
 
-      // Total revenue (all time)
+      // Total revenue (all time national DZD)
       db.order.aggregate({
-        where: { paymentStatus: "PAID" },
+        where: { paymentStatus: "PAID", isInternational: false },
         _sum: { totalAmount: true },
       }),
 
@@ -123,7 +123,7 @@ export async function GET(req: NextRequest) {
 
     // Period-specific revenue
     const periodRevenue = await db.order.aggregate({
-      where: { createdAt: { gte: from }, paymentStatus: "PAID" },
+      where: { createdAt: { gte: from }, paymentStatus: "PAID", isInternational: false },
       _sum: { totalAmount: true },
       _count: { id: true },
     });
@@ -131,7 +131,7 @@ export async function GET(req: NextRequest) {
     // Previous period for comparison
     const prevFrom = subDays(from, period);
     const prevRevenue = await db.order.aggregate({
-      where: { createdAt: { gte: prevFrom, lt: from }, paymentStatus: "PAID" },
+      where: { createdAt: { gte: prevFrom, lt: from }, paymentStatus: "PAID", isInternational: false },
       _sum: { totalAmount: true },
       _count: { id: true },
     });

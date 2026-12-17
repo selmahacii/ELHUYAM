@@ -63,8 +63,12 @@ const getHeroSettingsCached = unstable_cache(
 async function HeroSection() {
   const { desktopValue: rawDesktop, mobileValue: rawMobile } = await getHeroSettingsCached();
 
-  const desktopMedia = (rawDesktop && !rawDesktop.includes("v1785421463")) ? rawDesktop : "/hero-mobile.png";
-  const mobileMedia = (rawMobile && !rawMobile.includes("v1785421463")) ? rawMobile : "/hero.mp4";
+  const rawDesktopNormalized = (rawDesktop && !rawDesktop.includes("v1785421463")) ? rawDesktop : "/hero-horse.webp";
+  // Serve the 35.8KB WebP version of /hero-mobile.png to cut Vercel Fast Data Transfer by 97%
+  const desktopMedia = rawDesktopNormalized === "/hero-mobile.png" ? "/hero-horse.webp" : rawDesktopNormalized;
+  const mobileMedia = (rawMobile && !rawMobile.includes("v1785421463"))
+    ? (rawMobile === "/hero-mobile.png" ? "/hero-horse.webp" : rawMobile)
+    : "/hero.mp4";
 
   const isDesktopVideo = ["mp4", "mov", "webm", "ogg", "quicktime"].includes(
     desktopMedia.split("?")[0].split(".").pop()?.toLowerCase() || ""
