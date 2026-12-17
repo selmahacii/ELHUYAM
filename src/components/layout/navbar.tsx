@@ -242,7 +242,7 @@ export default function Navbar({ initialCategories }: NavbarProps = {}) {
                                       : "text-brand-700 hover:bg-brand-50/40 hover:text-black"
                                   )}
                                 >
-                                  <Link href={`/shop?category=${cat.slug}`} className="flex-1 flex items-center gap-1.5">
+                                  <Link href={`/shop?category=${cat.slug}`} prefetch={false} className="flex-1 flex items-center gap-1.5">
                                     <span className="text-soft-gold text-[7px]">◆</span>
                                     {translateCategoryName(cat.name)}
                                   </Link>
@@ -263,6 +263,7 @@ export default function Navbar({ initialCategories }: NavbarProps = {}) {
                                       <Link
                                         key={sub.id}
                                         href={`/shop?category=${sub.slug}`}
+                                        prefetch={false}
                                         className="block px-2.5 py-1.5 text-[9px] uppercase tracking-[0.15em] rtl:tracking-normal text-brand-600 hover:text-black hover:bg-brand-50/30 transition-all duration-200"
                                       >
                                         {translateCategoryName(sub.name)}
@@ -279,6 +280,7 @@ export default function Navbar({ initialCategories }: NavbarProps = {}) {
                                 <div className="mt-4 pt-2 border-t border-brand-50 flex justify-end">
                                   <Link
                                     href={`/shop?category=${hoveredCategorySlug}`}
+                                    prefetch={false}
                                     className="inline-flex items-center gap-1 text-[8px] uppercase tracking-[0.2em] rtl:tracking-normal font-semibold text-brand-900 hover:text-black transition-colors"
                                   >
                                     {t("discoverAll")} {hoveredCategoryName}

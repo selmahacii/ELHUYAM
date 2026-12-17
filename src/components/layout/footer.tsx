@@ -124,6 +124,7 @@ export default async function Footer() {
               <li key={cat.slug}>
                 <Link
                   href={`/shop?category=${cat.slug}`}
+                  prefetch={false}
                   className="text-xs sm:text-sm text-neutral-400 hover:text-white transition-colors duration-300 tracking-wider font-light block"
                 >
                   {cat.name}
@@ -141,7 +142,7 @@ export default async function Footer() {
           <ul className="space-y-3 sm:space-y-4">
             {helpLinks.map((link) => (
               <li key={link.href}>
-                <Link href={link.href} className="text-xs sm:text-sm text-neutral-400 hover:text-white transition-colors duration-300 tracking-wider font-light block">
+                <Link href={link.href} prefetch={false} className="text-xs sm:text-sm text-neutral-400 hover:text-white transition-colors duration-300 tracking-wider font-light block">
                   {link.label}
                 </Link>
               </li>
@@ -178,7 +179,7 @@ export default async function Footer() {
           <div className="flex items-center gap-6">
             {legalLinks.map((link, i) => (
               <span key={link.href} className="flex items-center gap-4">
-                <Link href={link.href} className="text-[10px] text-neutral-500 hover:text-neutral-300 transition-colors uppercase tracking-wider font-light">
+                <Link href={link.href} prefetch={false} className="text-[10px] text-neutral-500 hover:text-neutral-300 transition-colors uppercase tracking-wider font-light">
                   {link.label}
                 </Link>
                 {i < legalLinks.length - 1 && <span className="text-neutral-800 text-xs">·</span>}

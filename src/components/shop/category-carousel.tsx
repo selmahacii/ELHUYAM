@@ -60,6 +60,7 @@ export default function CategoryCarousel({ categories, discoverText }: CategoryC
           <Link
             key={cat.slug}
             href={`/shop?category=${cat.slug}`}
+            prefetch={false}
             className="group relative aspect-[3/4] overflow-hidden bg-brand-50 w-full md:w-[280px] lg:w-[320px] md:shrink-0"
           >
             {cat.image ? (

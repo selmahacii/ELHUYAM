@@ -32,4 +32,4 @@ Disallow: /admin
 Disallow: /api/
 Disallow: /auth/
 
-Sitemap: https://www.elhuyam.com/sitemap.xml
+Sitemap: https://elhuyam.com/sitemap.xml

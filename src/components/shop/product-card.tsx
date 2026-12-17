@@ -37,6 +37,7 @@ interface ProductCardProps {
 
 export default function ProductCard({ product, className, priority = false }: ProductCardProps) {
   const [hovered, setHovered] = useState(false);
+  const [hasHovered, setHasHovered] = useState(false);
   const [addingToCart, setAddingToCart] = useState(false);
   const { addItem } = useCartStore();
   const { toggleItem, isInWishlist } = useWishlistStore();
@@ -84,7 +85,7 @@ export default function ProductCard({ product, className, priority = false }: Pr
     <Link href={`/shop/${product.slug}`} prefetch={false} className={cn("group block", className)}>
       <div
         className="relative overflow-hidden bg-brand-50"
-        onMouseEnter={() => setHovered(true)}
+        onMouseEnter={() => { setHovered(true); setHasHovered(true); }}
         onMouseLeave={() => setHovered(false)}
       >
         {/* Image */}
@@ -101,7 +102,7 @@ export default function ProductCard({ product, className, priority = false }: Pr
             )}
             sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
           />
-          {product.images[1] && !isOutOfStock && (
+          {hasHovered && product.images[1] && !isOutOfStock && (
             <Image
               src={getOptimizedImageUrl(product.images[1], 400)}
               alt={product.title}

@@ -1,13 +1,13 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import Image from "next/image";
 import { ArrowRight } from "lucide-react";
 import { db } from "@/lib/db";
+import { unstable_cache } from "next/cache";
 import ProductCard from "@/components/shop/product-card";
 import { ProductGridSkeleton } from "@/components/ui/skeleton";
 import { getLocale, getTranslations } from "next-intl/server";
-import { getOptimizedImageUrl } from "@/lib/utils";
 import CategoryCarousel from "@/components/shop/category-carousel";
+import { HeroMedia } from "@/components/shop/hero-media";
 
 // ISR: regenerate home page every hour — bestsellers and categories rarely change
 // Only works now that Root Layout no longer calls cookies() / auth()
@@ -44,15 +44,26 @@ async function getBestsellers() {
   });
 }
 
+const getHeroSettingsCached = unstable_cache(
+  async () => {
+    const [desktopSetting, mobileSetting] = await Promise.all([
+      db.setting.findUnique({ where: { key: "hero_desktop_media" } }),
+      db.setting.findUnique({ where: { key: "hero_mobile_media" } }),
+    ]);
+    return {
+      desktopValue: desktopSetting?.value ?? null,
+      mobileValue: mobileSetting?.value ?? null,
+    };
+  },
+  ["hero-media-settings"],
+  { revalidate: 86400, tags: ["hero"] }
+);
+
 // ── Hero ────────────────────────────────────────────────────────────────────
 async function HeroSection() {
-  const desktopSetting = await db.setting.findUnique({ where: { key: "hero_desktop_media" } });
-  const mobileSetting = await db.setting.findUnique({ where: { key: "hero_mobile_media" } });
+  const { desktopValue: rawDesktop, mobileValue: rawMobile } = await getHeroSettingsCached();
 
-  const rawDesktop = desktopSetting?.value;
-  const rawMobile = mobileSetting?.value;
-
-  const desktopMedia = (rawDesktop && !rawDesktop.includes("v1785421463")) ? rawDesktop : "/hero-mobile.png";
+  const desktopMedia = (rawDesktop && !rawDesktop.includes("v1785421463")) ? rawDesktop : "/hero-poster.webp";
   const mobileMedia = (rawMobile && !rawMobile.includes("v1785421463")) ? rawMobile : "/hero.mp4";
 
   const isDesktopVideo = ["mp4", "mov", "webm", "ogg", "quicktime"].includes(
@@ -65,61 +76,14 @@ async function HeroSection() {
 
   return (
     <section className="relative h-[65vh] h-[65svh] min-h-[380px] lg:h-[80vh] lg:h-[80svh] lg:min-h-[600px] xl:min-h-[650px] flex items-center justify-center overflow-hidden">
-      {/* Background Media */}
+      {/* Background Media — renders only active viewport media to save bandwidth */}
       <div className="absolute inset-0 bg-brand-950 overflow-hidden">
-        {/* Mobile Background */}
-        {isMobileVideo ? (
-          <video
-            autoPlay
-            loop
-            muted
-            playsInline
-            preload="auto"
-            poster="/hero-mobile.png"
-            className="lg:hidden w-full h-full object-cover opacity-100"
-          >
-            <source src={mobileMedia} type="video/mp4" />
-            <source src={mobileMedia} type="video/quicktime" />
-          </video>
-        ) : (
-          <div className="lg:hidden absolute inset-0">
-            <Image
-              src={mobileMedia}
-              alt="EL HUYAM Mobile"
-              fill
-              priority
-              className="object-cover opacity-100"
-              sizes="100vw"
-            />
-          </div>
-        )}
-
-        {/* Desktop/Web Background */}
-        {isDesktopVideo ? (
-          <video
-            autoPlay
-            loop
-            muted
-            playsInline
-            preload="auto"
-            poster="/hero-mobile.png"
-            className="hidden lg:block w-full h-full object-cover opacity-100"
-          >
-            <source src={desktopMedia} type="video/mp4" />
-            <source src={desktopMedia} type="video/quicktime" />
-          </video>
-        ) : (
-          <div className="hidden lg:block absolute inset-0">
-            <Image
-              src={desktopMedia}
-              alt="EL HUYAM Desktop"
-              fill
-              priority
-              className="object-cover opacity-100"
-              sizes="100vw"
-            />
-          </div>
-        )}
+        <HeroMedia
+          desktopMedia={desktopMedia}
+          mobileMedia={mobileMedia}
+          isDesktopVideo={isDesktopVideo}
+          isMobileVideo={isMobileVideo}
+        />
       </div>
 
       {/* Brand Typography Overlay - Responsive for all interfaces (mobile, tablet, desktop) */}
@@ -299,7 +263,7 @@ export default function HomePage() {
     "@type": "WebSite",
     "name": "EL HUYAM",
     "alternateName": ["Huyam", "Elhuyam", "El Huyam Website", "Huyam Website"],
-    "url": "https://www.elhuyam.com/"
+    "url": "https://elhuyam.com/"
   };
 
   return (

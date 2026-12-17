@@ -26,6 +26,8 @@ const translateCategoryName = (name: string, locale: string) => {
   return categoryTranslations[key] ?? name;
 };
 
+export const revalidate = 3600;
+
 export async function generateMetadata() {
   const t = await getTranslations("categoriesPage");
   return { title: `${t("title")} — EL HUYAM` };

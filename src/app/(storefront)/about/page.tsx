@@ -5,6 +5,7 @@ import { ArrowRight } from "lucide-react";
 import { db } from "@/lib/db";
 
 export const metadata: Metadata = { title: "EL HUYAM — Our Story" };
+export const revalidate = 3600;
 
 const values = [
   {

@@ -310,6 +310,7 @@ async function ProductGrid({ searchParams }: { searchParams: Awaited<ShopPagePro
               <Link
                 key={sub.id}
                 href={`/shop?category=${sub.slug}`}
+                prefetch={false}
                 className="group flex flex-col items-center gap-2 shrink-0"
               >
                 <div className="relative w-20 h-20 md:w-24 md:h-24 rounded-md overflow-hidden border border-brand-100 group-hover:border-soft-gold bg-warm-white transition-all duration-300 shadow-sm hover:shadow-md">
@@ -318,6 +319,7 @@ async function ProductGrid({ searchParams }: { searchParams: Awaited<ShopPagePro
                     <img
                       src={getThumbnail(sub.image)}
                       alt={sub.name}
+                      loading="lazy"
                       className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500"
                     />
                   ) : (
@@ -373,6 +375,7 @@ async function ProductGrid({ searchParams }: { searchParams: Awaited<ShopPagePro
           {page > 1 && (
             <Link
               href={`?page=${page - 1}${preservedParams ? `&${preservedParams}` : ""}`}
+              prefetch={false}
               className="w-10 h-10 flex items-center justify-center text-sm border border-brand-200 text-brand-700 hover:border-soft-gold hover:text-soft-gold transition-all"
             >
               ‹
@@ -387,6 +390,7 @@ async function ProductGrid({ searchParams }: { searchParams: Awaited<ShopPagePro
                 )}
                 <Link
                   href={`?page=${p}${preservedParams ? `&${preservedParams}` : ""}`}
+                  prefetch={false}
                   className={`w-10 h-10 flex items-center justify-center text-sm border transition-all ${
                     p === page
                       ? "bg-black text-white border-black"
@@ -400,6 +404,7 @@ async function ProductGrid({ searchParams }: { searchParams: Awaited<ShopPagePro
           {page < totalPages && (
             <Link
               href={`?page=${page + 1}${preservedParams ? `&${preservedParams}` : ""}`}
+              prefetch={false}
               className="w-10 h-10 flex items-center justify-center text-sm border border-brand-200 text-brand-700 hover:border-soft-gold hover:text-soft-gold transition-all"
             >
               ›

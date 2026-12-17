@@ -1,8 +1,10 @@
 import { MetadataRoute } from "next";
 import { db } from "@/lib/db";
 
+export const revalidate = 3600;
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const baseUrl = "https://www.elhuyam.com";
+  const baseUrl = "https://elhuyam.com";
 
   // 1. Static routes
   const staticRoutes = [

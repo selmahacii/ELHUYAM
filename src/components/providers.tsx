@@ -4,9 +4,17 @@ import { SessionProvider, useSession } from "next-auth/react";
 import { Toaster } from "react-hot-toast";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState, useEffect, useRef } from "react";
+import { usePathname } from "next/navigation";
 import { useCartStore } from "@/stores/cart-store";
 import { useWishlistStore } from "@/stores/wishlist-store";
 import toast from "react-hot-toast";
+
+const LIVE_SESSION_PATH_RE = /^\/(admin|account|wishlist|auth|checkout|cart)(\/|$)/;
+
+function hasSessionHintCookie(): boolean {
+  if (typeof document === "undefined") return false;
+  return /(?:^|;\s*)el_has_session=1(?:;|$)/.test(document.cookie);
+}
 
 /**
  * StateSync — Client component that listens to session and connectivity states.
@@ -26,6 +34,14 @@ function StateSync() {
     const authenticated = status === "authenticated";
     useCartStore.getState().setAuthenticated(authenticated);
     useWishlistStore.getState().setAuthenticated(authenticated);
+
+    if (typeof document !== "undefined") {
+      if (authenticated) {
+        document.cookie = "el_has_session=1; path=/; max-age=2592000; SameSite=Lax";
+      } else if (status === "unauthenticated" && hasSessionHintCookie()) {
+        document.cookie = "el_has_session=; path=/; max-age=0; SameSite=Lax";
+      }
+    }
 
     if (authenticated && lastStatus.current !== "authenticated") {
       if (!isSyncing.current) {
@@ -104,6 +120,18 @@ interface ProvidersProps {
 // imperceptible to users, and the navbar handles its own loading state.
 // ─────────────────────────────────────────────────────────────────────────────
 export default function Providers({ children }: ProvidersProps) {
+  const pathname = usePathname() || "/";
+  const [liveSessionMode, setLiveSessionMode] = useState(false);
+
+  // Only invoke /api/auth/session when the visitor is on an auth/account/checkout
+  // route OR actually has the el_has_session=1 hint cookie.
+  // Eliminates ~90%+ of pointless /api/auth/session Serverless Function calls from guests/bots.
+  useEffect(() => {
+    if (LIVE_SESSION_PATH_RE.test(pathname) || hasSessionHintCookie()) {
+      setLiveSessionMode(true);
+    }
+  }, [pathname]);
+
   const [queryClient] = useState(
     () =>
       new QueryClient({
@@ -119,6 +147,8 @@ export default function Providers({ children }: ProvidersProps) {
 
   return (
     <SessionProvider
+      key={liveSessionMode ? "live-session" : "guest-session"}
+      session={liveSessionMode ? undefined : null}
       basePath="/api/auth"
       refetchOnWindowFocus={false}
       refetchInterval={0}
