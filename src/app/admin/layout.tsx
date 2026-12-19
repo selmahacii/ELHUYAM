@@ -34,7 +34,7 @@ const getSidebarCounts = unstable_cache(
     return { pendingOrdersCount, lowStockCount: lowStockProductsCount + lowStockVariantsCount };
   },
   ["admin-sidebar-counts"],
-  { revalidate: 30 }
+  { revalidate: 300, tags: ["orders", "products"] }
 );
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {

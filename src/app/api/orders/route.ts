@@ -491,11 +491,14 @@ export async function POST(req: NextRequest) {
       ).catch((err) => console.error("[email/orders/POST]", err));
     }
 
-    // Invalidate product caches so stock updates reflect on storefront in real time
+    // Revalidate purchased product pages immediately; only purge global catalog/ISR when stock hits 0
     try {
-      revalidateTag("products", "default");
-      revalidatePath("/", "page");
-      revalidatePath("/shop", "page");
+      const anyDepleted = cartItems.some((item) => item.product.stock - item.quantity <= 0);
+      if (anyDepleted) {
+        revalidateTag("products", "default");
+        revalidatePath("/", "page");
+        revalidatePath("/shop", "page");
+      }
       for (const item of cartItems) {
         if (item.product?.slug) {
           revalidatePath(`/shop/${item.product.slug}`, "page");

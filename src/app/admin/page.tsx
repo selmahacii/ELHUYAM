@@ -110,7 +110,7 @@ const getCachedDashboardAggregates = (period: string) => unstable_cache(
     };
   },
   [`admin-dashboard-aggregates-${period}`],
-  { revalidate: 60, tags: ["orders", "products", "users"] }
+  { revalidate: 300, tags: ["orders", "products", "users"] }
 );
 
 async function getDashboardData(period: string) {

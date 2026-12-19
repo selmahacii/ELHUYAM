@@ -36,7 +36,7 @@ const getCategoryBySlug = unstable_cache(
     });
   },
   ["shop-category-by-slug-v5"],
-  { revalidate: 300, tags: ["categories"] }
+  { revalidate: 86400, tags: ["categories"] }
 );
 
 // ── 2. Main categories cache (3600s TTL) ──────────────────────────────────────
@@ -154,87 +154,91 @@ function getCanonicalKey(p: NormalizedShopParams): string {
   return `cat:${p.category}|q:${p.search}|min:${p.minPrice}|max:${p.maxPrice}|feat:${p.featured}|bs:${p.bestseller}|new:${p.newArrival}|sale:${p.sale}|sort:${p.sortBy}|p:${p.page}`;
 }
 
-// ── 4. Public Product Query Cache (60s TTL) ───────────────────────────────────
-// Caches the results of public database queries strictly per canonical parameters.
-// Does NOT touch or cache any user session, cookies, cart, or private data.
-const getCachedProducts = unstable_cache(
-  async (canonicalKey: string, params: NormalizedShopParams): Promise<{ products: any[]; total: number }> => {
-    const {
-      category,
-      search,
-      minPrice,
-      maxPrice,
-      featured,
-      bestseller,
-      newArrival,
-      sale,
-      sortBy,
-      page,
-    } = params;
+// ── 4. Public Product Query Cache (3600s TTL for canonical browse views) ─────────
+// Caches canonical category/flag/sort/page browse combinations without polluting
+// Vercel ISR Writes with free-text search queries or arbitrary price sliders.
+async function fetchShopProducts(params: NormalizedShopParams): Promise<{ products: any[]; total: number }> {
+  const {
+    category,
+    search,
+    minPrice,
+    maxPrice,
+    featured,
+    bestseller,
+    newArrival,
+    sale,
+    sortBy,
+    page,
+  } = params;
 
-    const limit = 24;
-    const skip = (page - 1) * limit;
+  const limit = 24;
+  const skip = (page - 1) * limit;
 
-    let categoryIds: string[] = [];
-    if (category) {
-      const activeCat: any = await getCategoryBySlug(category);
-      if (activeCat && activeCat.id) {
-        categoryIds = [activeCat.id, ...(activeCat.subCategories || []).map((c: any) => c.id)];
-      }
+  let categoryIds: string[] = [];
+  if (category) {
+    const activeCat: any = await getCategoryBySlug(category);
+    if (activeCat && activeCat.id) {
+      categoryIds = [activeCat.id, ...(activeCat.subCategories || []).map((c: any) => c.id)];
     }
+  }
 
-    const where: any = {
-      archived: false,
-      ...(category
-        ? categoryIds.length > 0
-          ? { categoryId: { in: categoryIds } }
-          : {
-              category: {
-                OR: [
-                  { slug: { equals: category, mode: "insensitive" } },
-                  { slug: { equals: category.replace(/-/g, " "), mode: "insensitive" } },
-                  { slug: { equals: category.replace(/\s+/g, "-"), mode: "insensitive" } },
-                  { name: { equals: category.replace(/-/g, " "), mode: "insensitive" } },
-                  { name: { equals: category, mode: "insensitive" } },
-                ],
-              },
-            }
-        : {}),
-      ...(search
-        ? {
-            OR: [
-              { title: { contains: search, mode: "insensitive" } },
-              { description: { contains: search, mode: "insensitive" } },
-            ],
-          }
-        : {}),
-      ...(featured === "true" ? { featured: true } : {}),
-      ...(bestseller === "true" ? { bestseller: true } : {}),
-      ...(newArrival === "true" ? { newArrival: true } : {}),
-      ...(sale === "true" ? { discountPrice: { not: null } } : {}),
-      ...(minPrice || maxPrice
-        ? {
-            price: {
-              ...(minPrice ? { gte: Number(minPrice) } : {}),
-              ...(maxPrice ? { lte: Number(maxPrice) } : {}),
+  const where: any = {
+    archived: false,
+    ...(category
+      ? categoryIds.length > 0
+        ? { categoryId: { in: categoryIds } }
+        : {
+            category: {
+              OR: [
+                { slug: { equals: category, mode: "insensitive" } },
+                { slug: { equals: category.replace(/-/g, " "), mode: "insensitive" } },
+                { slug: { equals: category.replace(/\s+/g, "-"), mode: "insensitive" } },
+                { name: { equals: category.replace(/-/g, " "), mode: "insensitive" } },
+                { name: { equals: category, mode: "insensitive" } },
+              ],
             },
           }
-        : {}),
-    };
+      : {}),
+    ...(search
+      ? {
+          OR: [
+            { title: { contains: search, mode: "insensitive" } },
+            { description: { contains: search, mode: "insensitive" } },
+          ],
+        }
+      : {}),
+    ...(featured === "true" ? { featured: true } : {}),
+    ...(bestseller === "true" ? { bestseller: true } : {}),
+    ...(newArrival === "true" ? { newArrival: true } : {}),
+    ...(sale === "true" ? { discountPrice: { not: null } } : {}),
+    ...(minPrice || maxPrice
+      ? {
+          price: {
+            ...(minPrice ? { gte: Number(minPrice) } : {}),
+            ...(maxPrice ? { lte: Number(maxPrice) } : {}),
+          },
+        }
+      : {}),
+  };
 
-    const orderBy: any =
-      sortBy === "price-asc"  ? { price: "asc" } :
-      sortBy === "price-desc" ? { price: "desc" } :
-      sortBy === "rating"     ? { avgRating: "desc" } :
-      { createdAt: "desc" };
+  const orderBy: any =
+    sortBy === "price-asc"  ? { price: "asc" } :
+    sortBy === "price-desc" ? { price: "desc" } :
+    sortBy === "rating"     ? { avgRating: "desc" } :
+    { createdAt: "desc" };
 
-    return withDbRetry<{ products: any[]; total: number }>(async () => {
-      const [products, total] = await Promise.all([
-        db.product.findMany({ where, include: { category: true }, orderBy, skip, take: limit }),
-        db.product.count({ where }),
-      ]);
-      return { products, total };
-    });
+  return withDbRetry<{ products: any[]; total: number }>(async () => {
+    const [products, total] = await Promise.all([
+      db.product.findMany({ where, include: { category: true }, orderBy, skip, take: limit }),
+      db.product.count({ where }),
+    ]);
+    return { products, total };
+  });
+}
+
+const getCachedProducts = unstable_cache(
+  async (_canonicalKey: string, params: NormalizedShopParams): Promise<{ products: any[]; total: number }> => {
+    return fetchShopProducts(params);
   },
   ["shop-products-grid-v5"],
   { revalidate: 3600, tags: ["products"] }
@@ -271,8 +275,11 @@ async function ProductGrid({ searchParams }: { searchParams: Awaited<ShopPagePro
     }
   }
 
+  const hasDynamicFilter = Boolean(search || minPrice || maxPrice);
   const [{ products, total }, t, locale] = await Promise.all([
-    getCachedProducts(canonicalKey, normalizedParams),
+    hasDynamicFilter
+      ? fetchShopProducts(normalizedParams)
+      : getCachedProducts(canonicalKey, normalizedParams),
     getTranslations("shop"),
     getLocale(),
   ]);
