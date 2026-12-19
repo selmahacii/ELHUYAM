@@ -111,24 +111,33 @@ export async function POST(req: NextRequest) {
       return successResponse({ message: "Ping received successfully" });
     }
 
+    // Map ZR state first before querying DB so unmapped/no-op events cost 0 DB queries on Vercel Hobby
+    const newStatus = stateName ? mapZRState(stateName) : null;
+    if (!newStatus) {
+      return successResponse({ received: true, ignored: "unmapped_or_empty_state" });
+    }
+
     const orFilters: Array<Record<string, string>> = [];
     if (trackingNumber) orFilters.push({ trackingNumber });
     if (parcelId) orFilters.push({ zrParcelId: parcelId });
 
-    // Find the matching order
+    // Find the matching order (minimal projection to keep Hobby CPU & DB egress minimal)
     const order = await withDbRetry(() =>
       db.order.findFirst({
         where: { OR: orFilters },
-        include: { user: { select: { email: true, name: true } } },
+        select: {
+          id: true,
+          orderNumber: true,
+          status: true,
+          trackingNumber: true,
+          user: { select: { email: true, name: true } },
+        },
       })
     ) as any;
 
     if (!order) return successResponse({ message: "Order not found — ignored" });
 
-    // Map ZR state to our status
-    const newStatus = stateName ? mapZRState(stateName) : null;
-
-    if (newStatus && newStatus !== order.status) {
+    if (newStatus !== order.status) {
       let updatedOrder: any;
       try {
         updatedOrder = await updateOrderAdmin(order.id, {

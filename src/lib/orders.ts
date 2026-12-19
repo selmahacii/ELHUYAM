@@ -13,6 +13,8 @@ export async function updateOrderAdmin(
   },
   changedById?: string
 ) {
+  let stockAdjusted = false;
+
   const result = await db.$transaction(async (tx: any) => {
     // 1. Fetch the order with its items to know the current state
     const order = await tx.order.findUnique({
@@ -34,6 +36,7 @@ export async function updateOrderAdmin(
       const isNewDestructive = newStatus === "CANCELLED" || newStatus === "REFUNDED";
 
       if (isNewDestructive && !isCurrentlyDestructive) {
+        stockAdjusted = true;
         // Restock items: increase stock of variant or product
         for (const item of order.items) {
           if (item.size || item.color) {
@@ -63,6 +66,7 @@ export async function updateOrderAdmin(
           });
         }
       } else if (!isNewDestructive && isCurrentlyDestructive) {
+        stockAdjusted = true;
         // Re-deduct items stock: decrease stock of variant or product
         for (const item of order.items) {
           if (item.size || item.color) {
@@ -160,18 +164,20 @@ export async function updateOrderAdmin(
     });
   });
 
-  // Revalidate product caches if stock was adjusted
-  try {
-    revalidateTag("products", "default");
-    revalidatePath("/", "page");
-    revalidatePath("/shop", "page");
-    for (const item of result.items || []) {
-      if (item.product?.slug) {
-        revalidatePath(`/shop/${item.product.slug}`, "page");
+  // Revalidate product caches ONLY when stock actually changed (avoids unnecessary Vercel Hobby ISR/CPU rebuilds on status updates)
+  if (stockAdjusted) {
+    try {
+      revalidateTag("products", "default");
+      revalidatePath("/", "page");
+      revalidatePath("/shop", "page");
+      for (const item of result.items || []) {
+        if (item.product?.slug) {
+          revalidatePath(`/shop/${item.product.slug}`, "page");
+        }
       }
+    } catch (e) {
+      console.warn("[updateOrderAdmin] Revalidation notice:", e);
     }
-  } catch (e) {
-    console.warn("[updateOrderAdmin] Revalidation notice:", e);
   }
 
   return result;
