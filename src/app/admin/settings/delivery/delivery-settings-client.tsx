@@ -693,7 +693,7 @@ export default function DeliverySettingsClient({
             <div className="flex gap-2.5 bg-blue-50/50 p-3 rounded-2xl">
               <Info className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
               <p className="text-[10px] text-blue-900 leading-relaxed">
-                <strong>Où coller ce lien ?</strong> Dans votre espace ZR Express → <strong>Paramètres</strong> → <strong>Webhook</strong>. Utilisez obligatoirement l&apos;URL exacte <strong>avec <code>www.</code></strong> (<code className="font-mono">https://www.elhuyam.com/api/webhooks/zrexpress</code>) : sans <code>www.</code>, Vercel renvoie une redirection <code>308</code> refusée par Svix.
+                <strong>Où coller ce lien ?</strong> Dans votre espace ZR Express → <strong>Paramètres</strong> → <strong>Webhook</strong>. Utilisez obligatoirement l&apos;URL exacte <strong>avec <code>www.</code></strong> (<code className="font-mono">https://www.elhuyam.com/api/webhooks/zrexpress</code>) et ne cochez que l&apos;événement <code className="font-mono">parcel.state.updated</code> (pour économiser le quota Vercel Hobby et éviter les échecs <code>308</code> sans <code>www.</code>).
               </p>
             </div>
           </div>

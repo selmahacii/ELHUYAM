@@ -21,22 +21,45 @@ const ZR_STATE_MAP: Record<string, string> = {
   "vers wilaya":         "SHIPPED",
   "en livraison":        "OUT_FOR_DELIVERY",
   "sortie en livraison": "OUT_FOR_DELIVERY",
+  "sorti en livraison":  "OUT_FOR_DELIVERY",
+  "en cours de livraison": "OUT_FOR_DELIVERY",
   "livré":               "DELIVERED",
   "livre":               "DELIVERED",
+  "livrée":              "DELIVERED",
+  "livree":              "DELIVERED",
   "encaissé":            "DELIVERED",
   "encaisse":            "DELIVERED",
   "recouvert":           "DELIVERED",
   "retourné":            "REFUNDED",
   "retourne":            "REFUNDED",
+  "retournée":           "REFUNDED",
+  "retournee":           "REFUNDED",
+  "retour":              "REFUNDED",
   "annulé":              "CANCELLED",
   "annule":              "CANCELLED",
+  "annulée":             "CANCELLED",
+  "annulee":             "CANCELLED",
   "échoué":              "CANCELLED",
   "echoue":              "CANCELLED",
+  "échouée":             "CANCELLED",
+  "echouee":             "CANCELLED",
   "en attente":          "PENDING",
+  "en preparation":      "PROCESSING",
+  "en préparation":      "PROCESSING",
+  "pret pour expedition": "CONFIRMED",
+  "prêt pour expédition": "CONFIRMED",
   "confirmé":            "CONFIRMED",
   "confirme":            "CONFIRMED",
+  "confirmée":           "CONFIRMED",
+  "confirmee":           "CONFIRMED",
   "récupéré":            "PROCESSING",
   "recupere":            "PROCESSING",
+  "ramassé":             "PROCESSING",
+  "ramasse":             "PROCESSING",
+  "expédié":             "SHIPPED",
+  "expedie":             "SHIPPED",
+  "expédiée":            "SHIPPED",
+  "expediee":            "SHIPPED",
   "en transit":          "SHIPPED",
 
   // English variants
@@ -78,6 +101,17 @@ export async function POST(req: NextRequest) {
       body = JSON.parse(rawText);
     } catch {
       return errorResponse("Invalid JSON payload", 400);
+    }
+
+    // Short-circuit non-status events (e.g. parcel.state.situation.created) immediately with 0 DB calls
+    const eventType = extractString(body?.type);
+    if (
+      eventType &&
+      eventType !== "parcel.state.updated" &&
+      !eventType.includes("ping") &&
+      !eventType.includes("test")
+    ) {
+      return successResponse({ received: true, ignored: eventType });
     }
 
     // Svix dispatches events wrapped in a 'data' object. Fallback to raw body if not present.
