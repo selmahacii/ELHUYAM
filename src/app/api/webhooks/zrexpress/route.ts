@@ -51,10 +51,14 @@ const ZR_STATE_MAP: Record<string, string> = {
 };
 
 function mapZRState(stateName: string): string | null {
-  return ZR_STATE_MAP[stateName.trim().toLowerCase()] ?? null;
+  const trimmed = stateName.trim().toLowerCase();
+  if (ZR_STATE_MAP[trimmed]) return ZR_STATE_MAP[trimmed];
+  const unaccented = trimmed.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  return ZR_STATE_MAP[unaccented] ?? null;
 }
 
 function extractString(val: unknown): string | undefined {
+  if (typeof val === "number" && Number.isFinite(val)) return String(val);
   return typeof val === "string" && val.trim() ? val.trim() : undefined;
 }
 
@@ -125,10 +129,19 @@ export async function POST(req: NextRequest) {
     const newStatus = stateName ? mapZRState(stateName) : null;
 
     if (newStatus && newStatus !== order.status) {
-      const updatedOrder = await updateOrderAdmin(order.id, {
-        status: newStatus,
-        note: `ZR Express: ${stateName}`
-      });
+      let updatedOrder: any;
+      try {
+        updatedOrder = await updateOrderAdmin(order.id, {
+          status: newStatus,
+          note: `ZR Express: ${stateName}`
+        });
+      } catch (updateErr: any) {
+        if (typeof updateErr?.message === "string" && updateErr.message.startsWith("STOCK_DEPLETED:")) {
+          console.warn("[ZR Express Webhook] Stock depleted while transitioning order", order.orderNumber, updateErr.message);
+          return successResponse({ received: true, skipped: "stock_depleted" });
+        }
+        throw updateErr;
+      }
 
       // Send email if order status changed to SHIPPED
       if (newStatus === "SHIPPED") {
